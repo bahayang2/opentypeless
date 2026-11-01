@@ -46,6 +46,7 @@ jelly-reference*.png
 
 # Local release artifacts
 .release-assets/
+.local-verification/
 
 # Database files
 *.db

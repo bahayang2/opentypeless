@@ -67,14 +67,17 @@ export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): Capsu
     return 'stt_not_configured'
   }
 
-  if (normalized.includes('quota')) {
-    return normalized.includes('llm') || normalized.includes('ai')
+  if (normalized.includes('quota') || normalized.includes('額度')) {
+    return normalized.includes('llm') ||
+      normalized.includes('ai') ||
+      normalized.includes('語言模型')
       ? 'llm_quota_exceeded'
       : 'stt_quota_exceeded'
   }
 
   if (
     normalized.includes('auth error') ||
+    normalized.includes('驗證錯誤') ||
     normalized.includes('invalid key') ||
     normalized.includes('401') ||
     normalized.includes('403')
@@ -82,11 +85,15 @@ export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): Capsu
     return 'stt_invalid_key'
   }
 
-  if (normalized.includes('no speech')) {
+  if (normalized.includes('no speech') || normalized.includes('未偵測到語音')) {
     return 'stt_no_speech_detected'
   }
 
-  if (normalized.includes('timeout') || normalized.includes('timed out')) {
+  if (
+    normalized.includes('timeout') ||
+    normalized.includes('timed out') ||
+    normalized.includes('逾時')
+  ) {
     return 'stt_timeout'
   }
 
@@ -94,7 +101,7 @@ export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): Capsu
     return 'audio_failed'
   }
 
-  if (normalized.includes('output failed')) {
+  if (normalized.includes('output failed') || normalized.includes('輸出錯誤')) {
     return 'output_failed'
   }
 

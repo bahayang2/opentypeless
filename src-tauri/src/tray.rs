@@ -25,6 +25,19 @@ struct TrayLabels {
 
 fn get_tray_labels(lang: &str) -> TrayLabels {
     match lang {
+        "zh-TW" => TrayLabels {
+            show_window: "顯示視窗",
+            hide_window: "隱藏視窗",
+            start_recording: "開始錄音",
+            stop_recording: "停止錄音",
+            hide_capsule_when_idle: "閒置時隱藏膠囊",
+            keep_capsule_visible: "保持膠囊顯示",
+            settings: "設定",
+            history: "歷史紀錄",
+            account: "帳戶",
+            about: "關於 OpenTypeless",
+            quit: "結束",
+        },
         "zh" => TrayLabels {
             show_window: "显示窗口",
             hide_window: "隐藏窗口",
@@ -172,7 +185,7 @@ fn tray_language(app: &tauri::AppHandle) -> String {
                 .and_then(|value| value.as_str())
                 .map(String::from)
         })
-        .unwrap_or_else(|| "en".to_string())
+        .unwrap_or_else(|| "zh-TW".to_string())
 }
 
 fn capsule_auto_hide_from_app_config(config: Option<&serde_json::Value>) -> bool {

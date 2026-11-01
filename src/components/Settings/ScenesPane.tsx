@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Copy, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import {
@@ -9,7 +9,11 @@ import {
   type FamilySceneAssignment,
   type SystemSceneOverride,
 } from '../../stores/appStore'
-import { setFamilySceneAssignment, updateConfig as persistConfig } from '../../lib/tauri'
+import {
+  getBuiltinPrompts,
+  setFamilySceneAssignment,
+  updateConfig as persistConfig,
+} from '../../lib/tauri'
 import { importCustomScenesJson, serializeCustomScenes } from '../../lib/scenes/sceneImportExport'
 import { AppLogo } from '../AppLogo'
 
@@ -100,27 +104,6 @@ const APP_WRITING_MODES: Array<{
   },
 ]
 
-const SYSTEM_SCENE_PROMPTS: Record<string, string> = {
-  system_email:
-    'Email system mode: produce an email body when there is enough content. Use a greeting when the recipient is spoken, concise body paragraphs, and a light closing when appropriate. Do not generate a subject unless explicitly requested.',
-  system_work_chat:
-    'Work chat system mode: keep it casual and concise. Use short sentences or simple line breaks when helpful. No greeting or sign-off.',
-  system_personal_chat:
-    "Personal chat system mode: keep the user's casual voice and short-message rhythm; do not turn it into business writing.",
-  system_document:
-    'Document system mode: use coherent paragraphs. Use short headings or bullet points when the spoken structure has sections, takeaways, or multiple items.',
-  system_project_management:
-    'Project update system mode: format as a compact update with bullets for progress, blockers, and next steps when spoken. Do not invent owners, deadlines, or ticket fields.',
-  system_developer_collaboration:
-    'Engineering note system mode: format as a concise review or engineering note. Use bullets for issue, impact, and suggestion when helpful. Preserve technical identifiers exactly.',
-  system_prompt_or_code:
-    'Prompt/code system mode: make the spoken request explicit and usable. Use compact bullets for goal, constraints, and output shape when implied, but never invent code or unstated requirements.',
-  system_support:
-    'Support reply system mode: write a clear, empathetic reply. Use short paragraphs or numbered steps when next actions are spoken. Do not invent policy, refund, or resolution claims.',
-  system_social:
-    "Social post system mode: keep the user's voice and make it readable as a short post. No hashtags, emoji, or calls to action unless spoken.",
-}
-
 function systemFamilyForId(id: string): Exclude<ContextFamily, 'general'> {
   return APP_WRITING_MODES.find((mode) => mode.systemSceneId === id)?.family ?? 'email'
 }
@@ -164,6 +147,7 @@ export function ScenesPane() {
   const setSavedConfig = useAppStore((s) => s.setSavedConfig)
   const applyPersistedConfigPatch = useAppStore((s) => s.applyPersistedConfigPatch)
 
+  const [builtinPrompts, setBuiltinPrompts] = useState<Record<string, string>>({})
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [mergeMsg, setMergeMsg] = useState<string | null>(null)
   const [mergeOk, setMergeOk] = useState(false)
@@ -186,10 +170,24 @@ export function ScenesPane() {
       return true
     } catch {
       setConfig(previousConfig)
-      setSaveError(t('scenes.failedToSave'))
+      setSaveError('scenes.failedToSave')
       return false
     }
   }
+
+  useEffect(() => {
+    let cancelled = false
+    getBuiltinPrompts()
+      .then((prompts) => {
+        if (!cancelled) setBuiltinPrompts(prompts)
+      })
+      .catch(() => {
+        if (!cancelled) setSaveError('scenes.failedToLoad')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const sceneOptions = config.custom_scenes.map((scene) => ({ id: scene.id, name: scene.name }))
 
@@ -199,7 +197,7 @@ export function ScenesPane() {
       const assignments = await setFamilySceneAssignment(family, sceneId || null)
       applyPersistedConfigPatch({ family_scene_assignments: assignments })
     } catch {
-      setSaveError(t('scenes.failedToSave'))
+      setSaveError('scenes.failedToSave')
     }
   }
 
@@ -230,7 +228,7 @@ export function ScenesPane() {
       id,
       name: t(`scenes.systemModes.${systemFamilyForId(id)}`),
       description: t('scenes.systemSceneDescription'),
-      promptTemplate: systemOverrideFor(id)?.prompt_template ?? SYSTEM_SCENE_PROMPTS[id] ?? '',
+      promptTemplate: systemOverrideFor(id)?.prompt_template ?? builtinPrompts[id] ?? '',
     })
   }
 
@@ -346,7 +344,7 @@ export function ScenesPane() {
       })
 
       if (result.scenes.length === 0) {
-        setSaveError(t('scenes.importNothing'))
+        setSaveError('scenes.importNothing')
         return
       }
 
@@ -379,7 +377,7 @@ export function ScenesPane() {
         setMergeOk(false)
       }, 3000)
     } catch {
-      setSaveError(t('scenes.importFailed'))
+      setSaveError('scenes.importFailed')
     }
   }
 
@@ -477,7 +475,7 @@ export function ScenesPane() {
           {APP_WRITING_MODES.map((mode) => {
             const override = systemOverrideFor(mode.systemSceneId)
             const promptTemplate =
-              override?.prompt_template ?? SYSTEM_SCENE_PROMPTS[mode.systemSceneId] ?? ''
+              override?.prompt_template ?? builtinPrompts[mode.systemSceneId] ?? ''
             return (
               <LocalSceneCard
                 key={mode.systemSceneId}
@@ -488,7 +486,9 @@ export function ScenesPane() {
                 active={false}
                 copied={copiedId === mode.systemSceneId}
                 onCopy={() => handleCopyPrompt(mode.systemSceneId, promptTemplate)}
-                onEdit={() => handleStartEditSystem(mode.systemSceneId)}
+                onEdit={
+                  promptTemplate ? () => handleStartEditSystem(mode.systemSceneId) : undefined
+                }
                 onReset={override ? () => handleResetSystemScene(mode.systemSceneId) : undefined}
               />
             )
@@ -531,7 +531,7 @@ export function ScenesPane() {
       {mergeMsg && (
         <p className={`text-[12px] ${!mergeOk ? 'text-red-500' : 'text-green-500'}`}>{mergeMsg}</p>
       )}
-      {saveError && <p className="text-[12px] text-red-500">{saveError}</p>}
+      {saveError && <p className="text-[12px] text-red-500">{t(saveError)}</p>}
     </div>
   )
 }
@@ -744,7 +744,8 @@ function LocalSceneCard({
           <div className="flex items-center gap-3 flex-wrap">
             <button
               onClick={onCopy}
-              aria-label={`Copy prompt for ${name}`}
+              disabled={!promptTemplate}
+              aria-label={`${t('scenes.copyPrompt')}：${name}`}
               className="flex items-center gap-1 text-[12px] text-accent bg-transparent border-none cursor-pointer hover:opacity-80"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}

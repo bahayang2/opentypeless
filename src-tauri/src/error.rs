@@ -113,15 +113,15 @@ impl AppError {
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AppError::Network(msg) => write!(f, "Network error: {}", msg),
-            AppError::Timeout(d) => write!(f, "Timeout after {:.1}s", d.as_secs_f64()),
-            AppError::Api { status, body } => write!(f, "API error {}: {}", status, body),
-            AppError::Auth(msg) => write!(f, "Auth error: {}", msg),
-            AppError::Quota(msg) => write!(f, "Quota error: {}", msg),
-            AppError::LlmQuota(msg) => write!(f, "LLM quota error: {}", msg),
-            AppError::Output(msg) => write!(f, "Output error: {}", msg),
-            AppError::Config(msg) => write!(f, "Config error: {}", msg),
-            AppError::CloudSessionInvalid => write!(f, "Managed cloud session is invalid"),
+            AppError::Network(msg) => write!(f, "網路錯誤：{}", msg),
+            AppError::Timeout(d) => write!(f, "等候 {:.1} 秒後逾時", d.as_secs_f64()),
+            AppError::Api { status, body } => write!(f, "API 錯誤 {}：{}", status, body),
+            AppError::Auth(msg) => write!(f, "驗證錯誤：{}", msg),
+            AppError::Quota(msg) => write!(f, "額度錯誤：{}", msg),
+            AppError::LlmQuota(msg) => write!(f, "語言模型額度錯誤：{}", msg),
+            AppError::Output(msg) => write!(f, "輸出錯誤：{}", msg),
+            AppError::Config(msg) => write!(f, "設定錯誤：{}", msg),
+            AppError::CloudSessionInvalid => write!(f, "雲端登入工作階段已失效"),
         }
     }
 }
@@ -379,10 +379,10 @@ mod tests {
     #[test]
     fn test_display_format() {
         let err = AppError::Network("timeout".to_string());
-        assert!(err.to_string().contains("Network error"));
+        assert!(err.to_string().contains("網路錯誤"));
 
         let err = AppError::Timeout(Duration::from_secs(5));
-        assert!(err.to_string().contains("Timeout"));
+        assert!(err.to_string().contains("逾時"));
 
         let err = AppError::Api {
             status: 429,

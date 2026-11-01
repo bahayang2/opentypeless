@@ -826,7 +826,8 @@
     "saving": "Saving...",
     "cancel": "Cancel",
     "reset": "Reset",
-    "connectionFail": "Connection failed"
+    "connectionFail": "Connection failed",
+    "copy": "Copy"
   },
   "recordingLimits": {
     "auto": "Auto (recommended, up to {{duration}})",

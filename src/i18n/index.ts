@@ -2,6 +2,7 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from './locales/en.json'
 import zh from './locales/zh.json'
+import zhTW from './locales/zh-TW.json'
 import ja from './locales/ja.json'
 import ko from './locales/ko.json'
 import fr from './locales/fr.json'
@@ -12,12 +13,13 @@ import ru from './locales/ru.json'
 import it from './locales/it.json'
 
 const savedLang =
-  typeof localStorage !== 'undefined' ? localStorage.getItem('ui_language') || 'en' : 'en'
+  typeof localStorage !== 'undefined' ? localStorage.getItem('ui_language') || 'zh-TW' : 'zh-TW'
 
 i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     zh: { translation: zh },
+    'zh-TW': { translation: zhTW },
     ja: { translation: ja },
     ko: { translation: ko },
     fr: { translation: fr },
@@ -28,8 +30,8 @@ i18n.use(initReactI18next).init({
     it: { translation: it },
   },
   lng: savedLang,
-  fallbackLng: 'en',
-  supportedLngs: ['en', 'zh', 'ja', 'ko', 'fr', 'de', 'es', 'pt', 'ru', 'it'],
+  fallbackLng: 'zh-TW',
+  supportedLngs: ['zh-TW', 'en', 'zh', 'ja', 'ko', 'fr', 'de', 'es', 'pt', 'ru', 'it'],
   interpolation: { escapeValue: false },
 })
 

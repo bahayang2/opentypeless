@@ -434,7 +434,7 @@ impl Default for AppConfig {
             history_enabled: true,
             history_retention_days: 0,
             history_max_entries: DEFAULT_HISTORY_MAX_ENTRIES,
-            ui_language: "en".to_string(),
+            ui_language: "zh-TW".to_string(),
             capsule_auto_hide: false,
         }
     }
@@ -966,33 +966,17 @@ fn sanitize_custom_scenes(scenes: &mut Vec<CustomScene>) {
 
 fn system_scene_prompt(scene_id: &str) -> Option<&'static str> {
     match scene_id {
-        "system_email" => Some(
-            "Email system mode: produce an email body when there is enough content. Use a greeting when the recipient is spoken, concise body paragraphs, and a light closing when appropriate. Do not generate a subject unless explicitly requested.",
-        ),
-        "system_work_chat" => Some(
-            "Work chat system mode: keep it casual and concise. Use short sentences or simple line breaks when helpful. No greeting or sign-off.",
-        ),
-        "system_personal_chat" => Some(
-            "Personal chat system mode: keep the user's casual voice and short-message rhythm; do not turn it into business writing.",
-        ),
-        "system_document" => Some(
-            "Document system mode: use coherent paragraphs. Use short headings or bullet points when the spoken structure has sections, takeaways, or multiple items.",
-        ),
-        "system_project_management" => Some(
-            "Project update system mode: format as a compact update with bullets for progress, blockers, and next steps when spoken. Do not invent owners, deadlines, or ticket fields.",
-        ),
-        "system_developer_collaboration" => Some(
-            "Engineering note system mode: format as a concise review or engineering note. Use bullets for issue, impact, and suggestion when helpful. Preserve technical identifiers exactly.",
-        ),
-        "system_prompt_or_code" => Some(
-            "Prompt/code system mode: make the spoken request explicit and usable. Use compact bullets for goal, constraints, and output shape when implied, but never invent code or unstated requirements.",
-        ),
-        "system_support" => Some(
-            "Support reply system mode: write a clear, empathetic reply. Use short paragraphs or numbered steps when next actions are spoken. Do not invent policy, refund, or resolution claims.",
-        ),
-        "system_social" => Some(
-            "Social post system mode: keep the user's voice and make it readable as a short post. No hashtags, emoji, or calls to action unless spoken.",
-        ),
+        "system_email" => Some(crate::prompts::get("system_email")),
+        "system_work_chat" => Some(crate::prompts::get("system_work_chat")),
+        "system_personal_chat" => Some(crate::prompts::get("system_personal_chat")),
+        "system_document" => Some(crate::prompts::get("system_document")),
+        "system_project_management" => Some(crate::prompts::get("system_project_management")),
+        "system_developer_collaboration" => {
+            Some(crate::prompts::get("system_developer_collaboration"))
+        }
+        "system_prompt_or_code" => Some(crate::prompts::get("system_prompt_or_code")),
+        "system_support" => Some(crate::prompts::get("system_support")),
+        "system_social" => Some(crate::prompts::get("system_social")),
         _ => None,
     }
 }
@@ -1030,29 +1014,31 @@ fn sanitize_active_scene(active_scene: &mut Option<ActiveScene>) {
 
 fn builtin_scene_prompt(scene_id: &str) -> Option<&'static str> {
     match scene_id {
-        "builtin_clean_dictation" => Some(
-            "Lightly clean the transcript for readability while preserving the speaker meaning, wording choices, and factual content. Do not add new information.",
-        ),
-        "builtin_meeting_notes" => Some(
-            "Rewrite the transcript as concise meeting notes with clear bullets, decisions, and action items. Preserve factual content and do not invent details.",
-        ),
-        "builtin_professional_email" => Some(
-            "Rewrite the transcript as a concise professional email body. Use a greeting when the recipient is spoken, clear body paragraphs, and a light closing when appropriate. Do not add facts or generate a subject unless requested.",
-        ),
-        "builtin_support_reply" => Some(
-            "Rewrite the transcript as a helpful customer support reply. Acknowledge the issue, give clear next steps, and avoid promising anything not stated.",
-        ),
-        "builtin_technical_explanation" => Some(
-            "Rewrite the transcript as a clear technical explanation. Preserve precise terms, organize the reasoning, and avoid oversimplifying important details.",
-        ),
-        "builtin_code_comment" => Some(
-            "Rewrite the transcript as a concise code review comment or inline engineering note. Keep it specific, actionable, and respectful.",
-        ),
-        "builtin_product_spec_notes" => Some(
-            "Rewrite the transcript as product spec notes with goals, requirements, edge cases, and open questions. Do not invent decisions that were not spoken.",
-        ),
+        "builtin_clean_dictation" => Some(crate::prompts::get("builtin_clean_dictation")),
+        "builtin_meeting_notes" => Some(crate::prompts::get("builtin_meeting_notes")),
+        "builtin_professional_email" => Some(crate::prompts::get("builtin_professional_email")),
+        "builtin_support_reply" => Some(crate::prompts::get("builtin_support_reply")),
+        "builtin_technical_explanation" => {
+            Some(crate::prompts::get("builtin_technical_explanation"))
+        }
+        "builtin_code_comment" => Some(crate::prompts::get("builtin_code_comment")),
+        "builtin_product_spec_notes" => Some(crate::prompts::get("builtin_product_spec_notes")),
         _ => None,
     }
+}
+
+pub(crate) fn active_scene_prompt(active_scene: Option<&ActiveScene>) -> String {
+    active_scene
+        .map(|scene| {
+            if scene.source == "builtin" {
+                builtin_scene_prompt(&scene.id)
+                    .unwrap_or_default()
+                    .to_string()
+            } else {
+                scene.prompt_template.clone()
+            }
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) fn scene_prompt_for_id(config: &AppConfig, scene_id: &str) -> Option<String> {
@@ -2130,6 +2116,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn active_builtin_scene_uses_external_prompt_instead_of_cached_text() {
+        let mut config = AppConfig {
+            active_scene: Some(ActiveScene {
+                id: "builtin_meeting_notes".to_string(),
+                source: "builtin".to_string(),
+                name: "會議紀錄".to_string(),
+                prompt_template: "outdated compiled prompt".to_string(),
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            active_scene_prompt(config.active_scene.as_ref()),
+            crate::prompts::get("builtin_meeting_notes")
+        );
+        config.active_scene.as_mut().unwrap().source = "custom".to_string();
+        assert_eq!(
+            active_scene_prompt(config.active_scene.as_ref()),
+            "outdated compiled prompt"
+        );
+    }
+
+    #[test]
     fn app_config_defaults_missing_custom_stt_api_key() {
         let value = serde_json::json!({
             "stt_provider": "deepgram",
@@ -2856,7 +2864,7 @@ mod tests {
         assert_eq!(
             scene_prompt_for_id(&config, "builtin_professional_email").as_deref(),
             Some(
-                "Rewrite the transcript as a concise professional email body. Use a greeting when the recipient is spoken, clear body paragraphs, and a light closing when appropriate. Do not add facts or generate a subject unless requested."
+                "將轉錄改寫為精簡專業的郵件內文；口述收件者時可加稱呼，使用清楚段落並視需要加簡短結語，不新增事實，未要求時不產生主旨。"
             )
         );
         assert_eq!(
@@ -2870,7 +2878,7 @@ mod tests {
         assert_eq!(
             family_scene_prompt(&config, ContextFamily::Email).as_deref(),
             Some(
-                "Email system mode: produce an email body when there is enough content. Use a greeting when the recipient is spoken, concise body paragraphs, and a light closing when appropriate. Do not generate a subject unless explicitly requested."
+                "電子郵件模式：內容足夠時整理成郵件內文。口述收件者時可加稱呼，使用精簡段落並視需要加簡短結語；未明確要求時，不產生主旨。"
             )
         );
         assert_eq!(scene_prompt_for_id(&config, "missing_scene"), None);

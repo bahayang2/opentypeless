@@ -114,7 +114,9 @@ pub async fn test_llm_connection(
         &provider,
         &base_url,
         &model,
-        vec![serde_json::json!({"role": "user", "content": "hi"})],
+        vec![
+            serde_json::json!({"role": "user", "content": crate::prompts::get("connection.test")}),
+        ],
         1,
         0.3,
         false,
@@ -290,7 +292,7 @@ pub async fn bench_llm_connection(
     client: tauri::State<'_, reqwest::Client>,
 ) -> Result<u32, String> {
     if provider.is_empty() {
-        return Err("No provider specified".to_string());
+        return Err("尚未指定服務供應商".to_string());
     }
 
     if provider == "cloud" {
@@ -300,12 +302,12 @@ pub async fn bench_llm_connection(
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if token.is_empty() {
-            return Err("Not signed in".to_string());
+            return Err("尚未登入".to_string());
         }
         let api_base = api_base_url();
         let operation_id = synthetic_operation_id();
         let body = serde_json::json!({
-            "messages": [{"role": "user", "content": "hi"}],
+            "messages": [{"role": "user", "content": crate::prompts::get("connection.test")}],
             "stream": false,
             "context": {
                 "operationId": operation_id.clone(),
@@ -351,7 +353,9 @@ pub async fn bench_llm_connection(
         &provider,
         &base_url,
         &model,
-        vec![serde_json::json!({"role": "user", "content": "hi"})],
+        vec![
+            serde_json::json!({"role": "user", "content": crate::prompts::get("connection.test")}),
+        ],
         1,
         0.3,
         false,

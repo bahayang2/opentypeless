@@ -26,7 +26,13 @@ export function AppContextMeta({
   return (
     <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-text-tertiary">
       <AppLogo iconKey={iconKey} family={family} />
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="min-w-0 truncate">
+        {label === 'General'
+          ? t('contextFamilies.general')
+          : label === 'Browser'
+            ? t('onboarding.permissions.browserApps')
+            : label}
+      </span>
       {needsBrowserAccess && (
         <>
           <span aria-hidden="true" className="shrink-0">

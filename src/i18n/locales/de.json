@@ -826,7 +826,8 @@
     "saving": "Speichere...",
     "cancel": "Abbrechen",
     "reset": "Zurücksetzen",
-    "connectionFail": "Verbindung fehlgeschlagen"
+    "connectionFail": "Verbindung fehlgeschlagen",
+    "copy": "Kopieren"
   },
   "recordingLimits": {
     "auto": "Automatisch (empfohlen, bis zu {{duration}})",

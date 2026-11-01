@@ -200,18 +200,18 @@ function MainApp() {
   if (!loaded)
     return (
       <div className="flex items-center justify-center h-screen">
-        <span className="text-text-tertiary text-[13px]">Loading...</span>
+        <span className="text-text-tertiary text-[13px]">載入中…</span>
       </div>
     )
   if (loadError)
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-3">
-        <span className="text-error text-[13px]">Failed to load application data.</span>
+        <span className="text-error text-[13px]">無法載入應用程式資料。</span>
         <button
           onClick={() => window.location.reload()}
           className="px-4 py-2 bg-accent text-white rounded-[10px] text-[13px] border-none cursor-pointer hover:bg-accent-hover transition-colors"
         >
-          Retry
+          重試
         </button>
       </div>
     )

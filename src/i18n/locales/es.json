@@ -826,7 +826,8 @@
     "saving": "Guardando...",
     "cancel": "Cancelar",
     "reset": "Restablecer",
-    "connectionFail": "Error de conexión"
+    "connectionFail": "Error de conexión",
+    "copy": "Copiar"
   },
   "recordingLimits": {
     "auto": "Automático (recomendado, hasta {{duration}})",

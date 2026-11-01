@@ -216,6 +216,7 @@ vi.mock('../../../lib/tauri', () => ({
   exportDictionaryJson: vi.fn().mockResolvedValue('{}'),
   exportDictionaryCsv: vi.fn().mockResolvedValue(''),
   listCustomAppMappings: vi.fn().mockResolvedValue([]),
+  getBuiltinPrompts: vi.fn().mockResolvedValue({ system_email: '外部檔案的電子郵件提示詞' }),
   setFamilySceneAssignment: vi.fn().mockResolvedValue([]),
   updateConfig: vi.fn().mockResolvedValue(undefined),
 }))
@@ -878,7 +879,9 @@ describe('Settings Scenes local custom scenes', () => {
     clickSidebarItem('settings.scenes')
 
     fireEvent.click(screen.getAllByText('scenes.systemModes.email')[1])
+    await screen.findByText('外部檔案的電子郵件提示詞')
     fireEvent.click(screen.getByText('scenes.edit'))
+    expect(screen.getByLabelText('scenes.promptTemplate')).toHaveValue('外部檔案的電子郵件提示詞')
     expect(screen.queryByLabelText('scenes.sceneName')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('scenes.sceneDescription')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('scenes.promptTemplate'), {

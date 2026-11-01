@@ -826,7 +826,8 @@
     "saving": "Enregistrement...",
     "cancel": "Annuler",
     "reset": "Réinitialiser",
-    "connectionFail": "Échec de la connexion"
+    "connectionFail": "Échec de la connexion",
+    "copy": "Copier"
   },
   "recordingLimits": {
     "auto": "Automatique (recommandé, jusqu’à {{duration}})",

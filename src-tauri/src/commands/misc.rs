@@ -181,7 +181,7 @@ fn register_configured_shortcuts_guarded(
             .register(registered.shortcut)
             .map_err(|error| {
                 format!(
-                    "{} hotkey at index {} failed to register: {error}",
+                    "{} 的第 {} 個快速鍵註冊失敗：{error}",
                     registered.role.as_str(),
                     registered.index
                 )
@@ -360,10 +360,10 @@ fn hotkey_role_status(
         return status(
             adapter,
             "failed",
-            Some("Invalid shortcut binding".to_string()),
+            Some("無效的快速鍵設定".to_string()),
             Some(HotkeyStatusError {
                 code: "invalidBinding".to_string(),
-                message: "Invalid shortcut binding".to_string(),
+                message: "無效的快速鍵設定".to_string(),
             }),
         );
     }
@@ -593,7 +593,7 @@ fn accessibility_diagnostic_row(
         return diagnostic_row(
             "accessibility",
             DiagnosticStatus::NotApplicable,
-            "Not required for the current output mode",
+            "目前輸出模式不需要此權限",
             None,
             checked_at,
         );
@@ -603,7 +603,7 @@ fn accessibility_diagnostic_row(
         diagnostic_row(
             "accessibility",
             DiagnosticStatus::Ok,
-            "Accessibility permission is granted",
+            "已授予輔助使用權限",
             None,
             checked_at,
         )
@@ -611,7 +611,7 @@ fn accessibility_diagnostic_row(
         diagnostic_row(
             "accessibility",
             DiagnosticStatus::Error,
-            "Accessibility permission is required for the Fn shortcut or keyboard output",
+            "Fn 快速鍵或鍵盤輸出需要輔助使用權限",
             Some("openAccessibilitySettings"),
             checked_at,
         )
@@ -649,7 +649,7 @@ fn hotkey_diagnostic_row(
         return diagnostic_row(
             "hotkey",
             DiagnosticStatus::Checking,
-            "Global hotkeys are being registered",
+            "正在註冊全域快速鍵",
             None,
             checked_at,
         );
@@ -669,7 +669,7 @@ fn hotkey_diagnostic_row(
         return diagnostic_row(
             "hotkey",
             DiagnosticStatus::Error,
-            "Dictation and Ask hotkeys conflict",
+            "聽寫與問答快速鍵衝突",
             Some("reviewHotkeys"),
             checked_at,
         );
@@ -679,7 +679,7 @@ fn hotkey_diagnostic_row(
         return diagnostic_row(
             "hotkey",
             DiagnosticStatus::Error,
-            "One or more hotkeys are invalid",
+            "一個或多個快速鍵無效",
             Some("reviewHotkeys"),
             checked_at,
         );
@@ -689,7 +689,7 @@ fn hotkey_diagnostic_row(
         return diagnostic_row(
             "hotkey",
             DiagnosticStatus::Warning,
-            "Global hotkeys may be limited in this desktop session",
+            "此桌面工作階段可能限制全域快速鍵",
             None,
             checked_at,
         );
@@ -698,7 +698,7 @@ fn hotkey_diagnostic_row(
     diagnostic_row(
         "hotkey",
         DiagnosticStatus::Ok,
-        "Global hotkeys are configured",
+        "全域快速鍵已設定",
         None,
         checked_at,
     )
@@ -711,7 +711,7 @@ fn clipboard_diagnostic_row(probe: ProbeResult, checked_at: &str) -> DiagnosticR
         (DiagnosticStatus::Error, Some("retryDiagnostics"))
     };
     let message = if probe.ok {
-        format!("{} (text-only restore)", probe.message)
+        format!("{}（僅還原文字）", probe.message)
     } else {
         probe.message
     };
@@ -733,7 +733,7 @@ fn insertion_diagnostic_row(
         return diagnostic_row(
             "insertion",
             DiagnosticStatus::Warning,
-            "Clipboard paste automation may fall back to copy-only",
+            "自動貼上可能改為僅複製到剪貼簿",
             None,
             checked_at,
         );
@@ -743,7 +743,7 @@ fn insertion_diagnostic_row(
         return diagnostic_row(
             "insertion",
             DiagnosticStatus::Warning,
-            "Keyboard output may be limited in this desktop session",
+            "此桌面工作階段可能限制鍵盤輸出",
             None,
             checked_at,
         );
@@ -752,7 +752,7 @@ fn insertion_diagnostic_row(
     diagnostic_row(
         "insertion",
         DiagnosticStatus::Ok,
-        "Text insertion mode is compatible",
+        "文字插入模式相容",
         None,
         checked_at,
     )
@@ -766,7 +766,7 @@ fn platform_diagnostic_row(
         return diagnostic_row(
             "platform",
             DiagnosticStatus::Warning,
-            "Linux Wayland can restrict global shortcuts and input automation",
+            "Linux Wayland 可能限制全域快速鍵與自動輸入",
             None,
             checked_at,
         );
@@ -810,7 +810,7 @@ fn probe_microphone_input() -> ProbeResult {
 
     let host = cpal::default_host();
     let Some(device) = host.default_input_device() else {
-        return ProbeResult::err("No default microphone input was found");
+        return ProbeResult::err("找不到預設麥克風輸入");
     };
 
     match device.default_input_config() {
@@ -819,21 +819,21 @@ fn probe_microphone_input() -> ProbeResult {
             device
                 .description()
                 .map(|description| description.name().to_string())
-                .unwrap_or_else(|_| "Default microphone".to_string()),
+                .unwrap_or_else(|_| "預設麥克風".to_string()),
             config.sample_rate()
         )),
-        Err(error) => ProbeResult::err(format!("Microphone input is unavailable: {error}")),
+        Err(error) => ProbeResult::err(format!("無法使用麥克風輸入：{error}")),
     }
 }
 
 fn probe_clipboard_write_restore() -> ProbeResult {
     let mut clipboard = match arboard::Clipboard::new() {
         Ok(clipboard) => clipboard,
-        Err(error) => return ProbeResult::err(format!("Clipboard is unavailable: {error}")),
+        Err(error) => return ProbeResult::err(format!("無法使用剪貼簿：{error}")),
     };
 
     let Ok(original_text) = clipboard.get_text() else {
-        return ProbeResult::ok("Clipboard is available");
+        return ProbeResult::ok("剪貼簿可用");
     };
 
     let sentinel = format!(
@@ -841,20 +841,20 @@ fn probe_clipboard_write_restore() -> ProbeResult {
         chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
     );
     if let Err(error) = clipboard.set_text(sentinel.clone()) {
-        return ProbeResult::err(format!("Clipboard write failed: {error}"));
+        return ProbeResult::err(format!("寫入剪貼簿失敗：{error}"));
     }
 
     let read_back = clipboard.get_text().unwrap_or_default();
     let restore_result = clipboard.set_text(original_text);
 
     if let Err(error) = restore_result {
-        return ProbeResult::err(format!("Clipboard restore failed: {error}"));
+        return ProbeResult::err(format!("還原剪貼簿失敗：{error}"));
     }
 
     if read_back == sentinel {
-        ProbeResult::ok("Clipboard write and text restore succeeded")
+        ProbeResult::ok("剪貼簿寫入與文字還原成功")
     } else {
-        ProbeResult::err("Clipboard write verification failed")
+        ProbeResult::err("剪貼簿寫入驗證失敗")
     }
 }
 
@@ -954,7 +954,7 @@ pub async fn update_hotkey(
     let previous = config_state.load().await.map_err(|e| e.to_string())?;
     let mut config = previous.clone();
     let binding = storage::ShortcutBinding::from_hotkey(&hotkey)
-        .ok_or_else(|| format!("Invalid hotkey: {hotkey}"))?;
+        .ok_or_else(|| format!("無效的快速鍵：{hotkey}"))?;
     if let Some(primary) = config.hotkeys.dictation_bindings.first_mut() {
         *primary = binding.clone();
     } else {
@@ -1014,7 +1014,7 @@ pub async fn update_ask_hotkey(
         config.hotkeys.ask = None;
     } else {
         let binding = storage::ShortcutBinding::from_hotkey(&hotkey)
-            .ok_or_else(|| format!("Invalid Ask hotkey: {hotkey}"))?;
+            .ok_or_else(|| format!("無效的問答快速鍵：{hotkey}"))?;
         if let Some(primary) = config.hotkeys.ask_bindings.first_mut() {
             *primary = binding.clone();
         } else {
@@ -1652,6 +1652,6 @@ mod tests {
         );
 
         assert_eq!(row.status, DiagnosticStatus::Ok);
-        assert!(row.message.contains("text-only"));
+        assert!(row.message.contains("僅還原文字"));
     }
 }

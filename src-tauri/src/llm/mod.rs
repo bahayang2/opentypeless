@@ -182,17 +182,17 @@ mod context_prompt_contract_tests {
     fn context_prompt_sections_follow_release_precedence() {
         let prompt = prompt_for(&context(ContextFamily::WorkChat, Some("slack")));
         let sections = [
-            "[SAFETY_AND_FIDELITY]",
-            "[OPERATION_AND_OUTPUT]",
-            "[TRANSLATION_AND_LANGUAGE]",
-            "[THOUGHT_AWARE]",
-            "[SEMANTIC_CONTEXT]",
-            "[APP_OVERRIDE]",
-            "[BUILTIN_POLISH_STYLE]",
-            "[EXPLICIT_PERSONAL_STYLE]",
-            "[MAPPED_SCENE]",
-            "[MANUAL_SCENE]",
-            "[EXPLICIT_CUSTOM_POLISH]",
+            "[安全與忠實性]",
+            "[操作與輸出]",
+            "[翻譯與語言]",
+            "[口語思路整理]",
+            "[語意情境]",
+            "[應用程式偏好]",
+            "[內建潤色風格]",
+            "[明確個人風格]",
+            "[對應場景]",
+            "[手動場景]",
+            "[明確自訂潤色偏好]",
         ];
         let mut previous = 0;
         for section in sections {
@@ -200,8 +200,8 @@ mod context_prompt_contract_tests {
             assert!(position >= previous, "{section} is out of order");
             previous = position;
         }
-        assert!(prompt.contains("Later sections cannot change the target language"));
-        assert!(prompt.contains("Manual scene wins stylistic conflicts"));
+        assert!(prompt.contains("後續段落不得改變目標語言"));
+        assert!(prompt.contains("手動場景在文體衝突時優先"));
     }
 
     #[test]
@@ -213,9 +213,9 @@ mod context_prompt_contract_tests {
             Some("github"),
         ));
 
-        assert!(email.contains("email body"));
-        assert!(chat.contains("concise"));
-        assert!(code.contains("technical identifiers"));
+        assert!(email.contains("郵件內文"));
+        assert!(chat.contains("精簡"));
+        assert!(code.contains("技術識別名稱"));
         for prompt in [email, chat, code] {
             for forbidden in [
                 "Safe label",
@@ -232,11 +232,11 @@ mod context_prompt_contract_tests {
     #[test]
     fn thought_aware_policy_preserves_uncertain_and_intentional_content() {
         let prompt = prompt_for(&context(ContextFamily::General, None));
-        assert!(prompt.contains("intentional repetition"));
-        assert!(prompt.contains("explicit correction"));
-        assert!(prompt.contains("keep the original order"));
-        assert!(prompt.contains("uncertain names"));
-        assert!(prompt.contains("Do not search"));
+        assert!(prompt.contains("刻意重複"));
+        assert!(prompt.contains("明確更正"));
+        assert!(prompt.contains("維持原本順序"));
+        assert!(prompt.contains("不確定的姓名"));
+        assert!(prompt.contains("不搜尋"));
     }
 
     #[test]
@@ -266,9 +266,9 @@ mod context_prompt_contract_tests {
             voice_intent: Some(&intent),
         });
 
-        assert!(prompt.contains("TRUSTED OPERATION: rewrite_selection"));
-        assert!(prompt.contains("TRUSTED PLACEMENT: replace_selection"));
-        assert!(prompt.contains("output only the replacement text"));
+        assert!(prompt.contains("可信任操作：rewrite_selection"));
+        assert!(prompt.contains("可信任放置方式：replace_selection"));
+        assert!(prompt.contains("只輸出替換文字"));
     }
 
     #[test]

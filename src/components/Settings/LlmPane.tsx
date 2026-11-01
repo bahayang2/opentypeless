@@ -432,7 +432,13 @@ export function LlmPane() {
               </p>
               <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-text-secondary">
                 <AppLogo iconKey={lastContext.iconKey} family={lastContext.family} />
-                <span className="min-w-0 truncate">{lastContext.appLabel}</span>
+                <span className="min-w-0 truncate">
+                  {lastContext.appLabel === 'General'
+                    ? t('contextFamilies.general')
+                    : lastContext.appLabel === 'Browser'
+                      ? t('onboarding.permissions.browserApps')
+                      : lastContext.appLabel}
+                </span>
                 {(mappingCandidate || appMappings.length > 0) && (
                   <div className="relative ml-auto flex-none">
                     <button

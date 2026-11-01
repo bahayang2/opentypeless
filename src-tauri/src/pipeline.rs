@@ -381,7 +381,10 @@ fn active_scene_history_diagnostics(
 ) -> ActiveSceneHistoryDiagnostics {
     match active_scene {
         Some(scene) => {
-            let sanitized_prompt = scene.prompt_template.replace('\0', "").trim().to_string();
+            let sanitized_prompt = storage::active_scene_prompt(Some(scene))
+                .replace('\0', "")
+                .trim()
+                .to_string();
             let prompt_chars = sanitized_prompt.chars().count();
             ActiveSceneHistoryDiagnostics {
                 id: Some(scene.id.clone()),
@@ -1412,8 +1415,7 @@ impl PipelineHandle {
                         format!("STT connection failed: {error}")
                     }
                     crate::audio::RecordingStartupError::Timeout => {
-                        "Recording startup timed out after 30 seconds. Please try again."
-                            .to_string()
+                        "錄音啟動超過 30 秒仍未完成，請再試一次。".to_string()
                     }
                 };
                 tracing::error!("Recording startup failed: {}", message);
@@ -2159,9 +2161,9 @@ impl PipelineHandle {
                 || voice_intent_requires_generated_output(voice_intent.kind)
             {
                 let message = if !config.polish_enabled {
-                    "This voice command needs AI polish. Enable AI polish before drafting, translating, or editing."
+                    "此語音指令需要 AI 潤色，請先啟用後再撰稿、翻譯或編輯。"
                 } else {
-                    "This voice command needs a configured LLM provider or Cloud sign-in."
+                    "此語音指令需要設定語言模型服務供應商，或登入雲端。"
                 };
                 if let Err(error) =
                     crate::commands::ask::show_error_window(&self.app_handle, message.to_string())
@@ -2274,11 +2276,7 @@ impl PipelineHandle {
             correction_rules,
             polish_style: config.polish_style.clone(),
             mapped_scene_prompt,
-            active_scene_prompt: config
-                .active_scene
-                .as_ref()
-                .map(|scene| scene.prompt_template.clone())
-                .unwrap_or_default(),
+            active_scene_prompt: storage::active_scene_prompt(config.active_scene.as_ref()),
             polish_custom_prompt: config.polish_custom_prompt.clone(),
             translate_enabled: config.translate_enabled,
             target_lang: config.translation.active_target.clone(),
@@ -2583,7 +2581,7 @@ impl PipelineHandle {
                         String::new(),
                         elapsed,
                         "fallback",
-                        "LLM generation failed; no application text was changed",
+                        "語言模型生成失敗，未變更應用程式文字",
                     );
                 }
                 let output_result = self
@@ -2850,10 +2848,7 @@ impl PipelineHandle {
             && !self.context_detector.target_still_matches_now(target_guard))
         .then(|| crate::error::UserError {
             code: "output_target_changed".to_string(),
-            details: Some(
-                "The target app changed before output; the full text was copied instead."
-                    .to_string(),
-            ),
+            details: Some("輸出前目標應用程式已變更，已改為複製完整文字。".to_string()),
             retry_count: 0,
         });
         let requested_strategy = if target_warning.is_some() {
@@ -3683,7 +3678,7 @@ mod tests {
         assert_eq!(err.code, "llm_failed");
         assert_eq!(
             err.details.as_deref(),
-            Some("Auth error: Cloud LLM access denied")
+            Some("驗證錯誤：Cloud LLM access denied")
         );
     }
 
@@ -3701,8 +3696,19 @@ mod tests {
         assert_eq!(diagnostics.id.as_deref(), Some("builtin_meeting_notes"));
         assert_eq!(diagnostics.source.as_deref(), Some("builtin"));
         assert_eq!(diagnostics.name.as_deref(), Some("Meeting Notes"));
-        assert_eq!(diagnostics.prompt_chars, Some(4_000));
-        assert!(diagnostics.prompt_truncated);
+        assert_eq!(
+            diagnostics.prompt_chars,
+            Some(crate::prompts::get("builtin_meeting_notes").chars().count() as i64)
+        );
+        assert!(!diagnostics.prompt_truncated);
+
+        let custom_scene = storage::ActiveScene {
+            source: "custom".to_string(),
+            ..scene
+        };
+        let custom_diagnostics = active_scene_history_diagnostics(Some(&custom_scene));
+        assert_eq!(custom_diagnostics.prompt_chars, Some(4_000));
+        assert!(custom_diagnostics.prompt_truncated);
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub mod native_hotkey;
 pub mod output;
 pub mod pipeline;
 pub mod platform;
+pub mod prompts;
 pub mod recording_deadline;
 pub mod selection;
 pub mod storage;
@@ -842,6 +843,15 @@ fn dispatch_cli_action(app: &tauri::AppHandle, action: CliAction) {
 }
 
 pub fn run() {
+    if let Err(error) = prompts::initialize() {
+        if !std::env::args().any(|arg| arg == "--check-prompts") {
+            prompts::show_startup_error(&error);
+        }
+        std::process::exit(1);
+    }
+    if std::env::args().any(|arg| arg == "--check-prompts") {
+        return;
+    }
     #[cfg(target_os = "linux")]
     let xinitthreads_status = linux_x11::init_xlib_threads();
 
@@ -1210,6 +1220,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            prompts::get_builtin_prompts,
             start_recording,
             stop_recording,
             abort_recording,

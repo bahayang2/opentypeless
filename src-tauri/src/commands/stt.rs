@@ -165,7 +165,7 @@ fn resolve_whisper_test_config(
     }
 
     stt::config::build_known_whisper_config(provider)
-        .ok_or_else(|| format!("Unknown STT provider: {}", provider))
+        .ok_or_else(|| format!("未知的語音辨識服務供應商：{}", provider))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -227,7 +227,7 @@ fn build_remote_stt_diagnostics(
     if !api_key_configured {
         issues.push(diagnostic_issue(
             "missing_api_key",
-            "API key is required for this STT provider",
+            "此語音辨識服務供應商需要 API 金鑰",
         ));
     }
 
@@ -287,7 +287,7 @@ fn build_stt_provider_diagnostics(
             ready: false,
             issues: vec![diagnostic_issue(
                 "missing_provider",
-                "No STT provider selected",
+                "尚未選擇語音辨識服務供應商",
             )],
         },
         "cloud" => SttProviderDiagnostics {
@@ -354,7 +354,7 @@ fn build_stt_provider_diagnostics(
             ready: false,
             issues: vec![diagnostic_issue(
                 "unknown_provider",
-                format!("Unknown STT provider: {}", provider),
+                format!("未知的語音辨識服務供應商：{}", provider),
             )],
         },
     }
@@ -730,7 +730,7 @@ pub async fn bench_stt_connection(
     client: tauri::State<'_, reqwest::Client>,
 ) -> Result<u32, String> {
     if provider.is_empty() {
-        return Err("No provider specified".to_string());
+        return Err("尚未指定服務供應商".to_string());
     }
 
     if provider == "cloud" {
@@ -740,7 +740,7 @@ pub async fn bench_stt_connection(
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         if token.is_empty() {
-            return Err("Not signed in".to_string());
+            return Err("尚未登入".to_string());
         }
         let api_base = api_base_url();
         let t0 = std::time::Instant::now();
@@ -754,11 +754,11 @@ pub async fn bench_stt_connection(
         .map_err(|e| e.to_string())?;
         let elapsed = t0.elapsed().as_millis() as u32;
         if !resp.status().is_success() {
-            return Err("Request failed".to_string());
+            return Err("請求失敗".to_string());
         }
         let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
         if !has_managed_cloud_access(&body) {
-            return Err("Cloud plan required".to_string());
+            return Err("需要雲端方案".to_string());
         }
         return Ok(elapsed);
     }
@@ -767,7 +767,7 @@ pub async fn bench_stt_connection(
         .map_err(|e| e.to_string())?;
 
     if stt::config::stt_provider_requires_api_key(&provider) && api_key.is_empty() {
-        return Err("API key is empty".to_string());
+        return Err("API 金鑰不可為空白".to_string());
     }
 
     match provider.as_str() {
@@ -815,7 +815,7 @@ pub async fn bench_stt_connection(
             if stt::apple_speech::is_available_on_current_platform() {
                 Ok(0)
             } else {
-                Err("Apple Speech is only available on macOS".to_string())
+                Err("Apple Speech 僅適用於 macOS".to_string())
             }
         }
         "openai-whisper" => {

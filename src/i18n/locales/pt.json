@@ -826,7 +826,8 @@
     "saving": "Salvando...",
     "cancel": "Cancelar",
     "reset": "Redefinir",
-    "connectionFail": "Conexão falhou"
+    "connectionFail": "Conexão falhou",
+    "copy": "Copiar"
   },
   "recordingLimits": {
     "auto": "Automático (recomendado, até {{duration}})",

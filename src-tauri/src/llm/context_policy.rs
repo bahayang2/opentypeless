@@ -11,7 +11,7 @@ pub struct ContextPolicy {
     pub list_behavior: ListBehavior,
     pub sentence_completeness: bool,
     pub preserve_technical_tokens: bool,
-    pub forbidden_additions: &'static [&'static str],
+    pub forbidden_additions: Vec<&'static str>,
 }
 
 impl ContextPolicy {
@@ -31,7 +31,10 @@ impl ContextPolicy {
                 list_behavior: NumberWhenExplicit,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["subject line", "recipient not spoken"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.subject_line"),
+                    crate::prompts::get("forbidden.recipient_not_spoken"),
+                ],
             },
             ContextFamily::WorkChat => Self {
                 artifact_kind: Message,
@@ -41,7 +44,11 @@ impl ContextPolicy {
                 list_behavior: LineBreaks,
                 sentence_completeness: false,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["status heading", "greeting", "sign-off"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.status_heading"),
+                    crate::prompts::get("forbidden.greeting"),
+                    crate::prompts::get("forbidden.sign_off"),
+                ],
             },
             ContextFamily::PersonalChat => Self {
                 artifact_kind: Message,
@@ -51,7 +58,11 @@ impl ContextPolicy {
                 list_behavior: LineBreaks,
                 sentence_completeness: false,
                 preserve_technical_tokens: false,
-                forbidden_additions: &["status heading", "business framing", "sign-off"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.status_heading"),
+                    crate::prompts::get("forbidden.business_framing"),
+                    crate::prompts::get("forbidden.sign_off"),
+                ],
             },
             ContextFamily::Document => Self {
                 artifact_kind: Prose,
@@ -61,7 +72,11 @@ impl ContextPolicy {
                 list_behavior: NumberWhenExplicit,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["title", "executive summary", "citation"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.title"),
+                    crate::prompts::get("forbidden.executive_summary"),
+                    crate::prompts::get("forbidden.citation"),
+                ],
             },
             ContextFamily::ProjectManagement => Self {
                 artifact_kind: TaskUpdate,
@@ -71,7 +86,11 @@ impl ContextPolicy {
                 list_behavior: Preserve,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["assignee", "deadline", "ticket field"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.assignee"),
+                    crate::prompts::get("forbidden.deadline"),
+                    crate::prompts::get("forbidden.ticket_field"),
+                ],
             },
             ContextFamily::DeveloperCollaboration => Self {
                 artifact_kind: DeveloperNote,
@@ -81,7 +100,11 @@ impl ContextPolicy {
                 list_behavior: Preserve,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["code", "commit hash", "implementation detail"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.code"),
+                    crate::prompts::get("forbidden.commit_hash"),
+                    crate::prompts::get("forbidden.implementation_detail"),
+                ],
             },
             ContextFamily::PromptOrCode => Self {
                 artifact_kind: Prompt,
@@ -91,7 +114,11 @@ impl ContextPolicy {
                 list_behavior: NumberWhenExplicit,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["code", "requirements", "acceptance criteria"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.code"),
+                    crate::prompts::get("forbidden.requirements"),
+                    crate::prompts::get("forbidden.acceptance_criteria"),
+                ],
             },
             ContextFamily::Support => Self {
                 artifact_kind: SupportReply,
@@ -101,7 +128,11 @@ impl ContextPolicy {
                 list_behavior: NumberWhenExplicit,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["policy", "refund promise", "resolution guarantee"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.policy"),
+                    crate::prompts::get("forbidden.refund_promise"),
+                    crate::prompts::get("forbidden.resolution_guarantee"),
+                ],
             },
             ContextFamily::Social => Self {
                 artifact_kind: SocialPost,
@@ -111,7 +142,11 @@ impl ContextPolicy {
                 list_behavior: Preserve,
                 sentence_completeness: true,
                 preserve_technical_tokens: false,
-                forbidden_additions: &["hashtag", "emoji", "call to action"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.hashtag"),
+                    crate::prompts::get("forbidden.emoji"),
+                    crate::prompts::get("forbidden.call_to_action"),
+                ],
             },
             ContextFamily::General => Self {
                 artifact_kind: Prose,
@@ -121,7 +156,11 @@ impl ContextPolicy {
                 list_behavior: NumberWhenExplicit,
                 sentence_completeness: true,
                 preserve_technical_tokens: true,
-                forbidden_additions: &["greeting", "heading", "sign-off"],
+                forbidden_additions: vec![
+                    crate::prompts::get("forbidden.greeting"),
+                    crate::prompts::get("forbidden.heading"),
+                    crate::prompts::get("forbidden.sign_off"),
+                ],
             },
         }
     }
@@ -137,52 +176,57 @@ impl ContextPolicy {
 
     pub fn render_family_rules(&self, family: ContextFamily) -> String {
         let family_rule = match family {
-            ContextFamily::Email => {
-                "Email: produce an email body when there is enough content. Use a greeting when the recipient is spoken, concise body paragraphs, and a light closing when appropriate. Do not generate a subject unless explicitly requested."
-            }
-            ContextFamily::WorkChat => {
-                "Work chat: keep it casual and concise while preserving the user's tone. Use short sentences or simple line breaks when helpful. No greeting or sign-off."
-            }
-            ContextFamily::PersonalChat => {
-                "Personal chat: keep the user's casual voice and short-message rhythm; do not turn it into a status report."
-            }
-            ContextFamily::Document => {
-                "Document: use coherent paragraphs. Use short headings or bullet points when the spoken structure has sections, takeaways, or multiple items."
-            }
-            ContextFamily::ProjectManagement => {
-                "Project management: format as a compact update with bullets for progress, blockers, and next steps when spoken. Do not invent owners, deadlines, or ticket fields."
-            }
+            ContextFamily::Email => crate::prompts::get("context.Email"),
+            ContextFamily::WorkChat => crate::prompts::get("context.WorkChat"),
+            ContextFamily::PersonalChat => crate::prompts::get("context.PersonalChat"),
+            ContextFamily::Document => crate::prompts::get("context.Document"),
+            ContextFamily::ProjectManagement => crate::prompts::get("context.ProjectManagement"),
             ContextFamily::DeveloperCollaboration => {
-                "Developer collaboration: format as a concise review or engineering note. Use bullets for issue, impact, and suggestion when helpful. Preserve technical identifiers, API names, versions, paths, and error tokens exactly."
+                crate::prompts::get("context.DeveloperCollaboration")
             }
-            ContextFamily::PromptOrCode => {
-                "Prompt or code surface: make the spoken request explicit and usable. Use compact bullets for goal, constraints, and output shape when implied, but never invent code or unstated requirements."
-            }
-            ContextFamily::Support => {
-                "Support: write a clear, empathetic reply. Use short paragraphs or numbered steps when next actions are spoken. Do not invent policy, entitlement, refund, or resolution claims."
-            }
-            ContextFamily::Social => {
-                "Social: keep the user's voice and make it readable as a short post. No hashtags, emoji, or calls to action unless spoken."
-            }
-            ContextFamily::General => {
-                "General: lightly polish into directly usable prose without assuming an artifact type."
-            }
+            ContextFamily::PromptOrCode => crate::prompts::get("context.PromptOrCode"),
+            ContextFamily::Support => crate::prompts::get("context.Support"),
+            ContextFamily::Social => crate::prompts::get("context.Social"),
+            ContextFamily::General => crate::prompts::get("context.General"),
         };
-        format!(
-            "{family_rule}\nUse {:?} density. Add none of: {}.",
-            self.density,
-            self.forbidden_additions.join(", ")
+        crate::prompts::render(
+            "context.family_template",
+            &[
+                ("rule", family_rule),
+                (
+                    "density",
+                    crate::prompts::get(&format!("density.{:?}", self.density)),
+                ),
+                ("forbidden", &self.forbidden_additions.join("、")),
+            ],
         )
     }
 
     pub fn render_override_rules(&self) -> String {
-        format!(
-            "Reviewed structured override: artifact={:?}; formality={:?}; density={:?}; markup={:?}; list_behavior={:?}. This changes presentation only, never facts or operation.",
-            self.artifact_kind,
-            self.formality,
-            self.density,
-            self.markup,
-            self.list_behavior,
+        crate::prompts::render(
+            "context.override_template",
+            &[
+                (
+                    "artifact",
+                    crate::prompts::get(&format!("artifact.{:?}", self.artifact_kind)),
+                ),
+                (
+                    "formality",
+                    crate::prompts::get(&format!("formality.{:?}", self.formality)),
+                ),
+                (
+                    "density",
+                    crate::prompts::get(&format!("density.{:?}", self.density)),
+                ),
+                (
+                    "markup",
+                    crate::prompts::get(&format!("markup.{:?}", self.markup)),
+                ),
+                (
+                    "list",
+                    crate::prompts::get(&format!("list.{:?}", self.list_behavior)),
+                ),
+            ],
         )
     }
 }
@@ -194,11 +238,11 @@ mod tests {
     #[test]
     fn context_policy_forbids_unspoken_social_and_support_content() {
         let social = ContextPolicy::for_family(ContextFamily::Social);
-        assert!(social.forbidden_additions.contains(&"hashtag"));
-        assert!(social.forbidden_additions.contains(&"emoji"));
+        assert!(social.forbidden_additions.contains(&"主題標籤"));
+        assert!(social.forbidden_additions.contains(&"表情符號"));
 
         let support = ContextPolicy::for_family(ContextFamily::Support);
-        assert!(support.forbidden_additions.contains(&"refund promise"));
-        assert!(support.forbidden_additions.contains(&"policy"));
+        assert!(support.forbidden_additions.contains(&"退款承諾"));
+        assert!(support.forbidden_additions.contains(&"政策"));
     }
 }

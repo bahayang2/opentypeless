@@ -77,3 +77,12 @@ describe('capsuleErrorKeyFromPayload', () => {
     ).toBe('unknown')
   })
 })
+
+describe('Traditional Chinese native errors', () => {
+  it('keeps localized native errors mapped to the correct capsule label', () => {
+    expect(capsuleErrorKeyFromPayload('驗證錯誤：金鑰無效')).toBe('stt_invalid_key')
+    expect(capsuleErrorKeyFromPayload('等候 30 秒後逾時')).toBe('stt_timeout')
+    expect(capsuleErrorKeyFromPayload('語言模型額度錯誤：已用完')).toBe('llm_quota_exceeded')
+    expect(capsuleErrorKeyFromPayload('未偵測到語音，請再試一次。')).toBe('stt_no_speech_detected')
+  })
+})

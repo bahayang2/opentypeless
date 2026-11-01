@@ -643,3 +643,7 @@ export async function saveOnboardingCompleted(): Promise<void> {
     console.error('Failed to persist onboarding state:', e)
   }
 }
+
+export async function getBuiltinPrompts(): Promise<Record<string, string>> {
+  return invoke('get_builtin_prompts')
+}

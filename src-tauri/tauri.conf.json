@@ -29,7 +29,7 @@
       },
       {
         "label": "capsule",
-        "title": "OpenTypeless Capsule",
+        "title": "OpenTypeless 錄音膠囊",
         "width": 80,
         "height": 80,
         "resizable": false,
@@ -46,7 +46,7 @@
       },
       {
         "label": "ask",
-        "title": "OpenTypeless Ask",
+        "title": "OpenTypeless 語音問答",
         "width": 400,
         "height": 220,
         "minWidth": 360,
@@ -75,14 +75,16 @@
     },
     "deep-link": {
       "desktop": {
-        "schemes": ["opentypeless"]
+        "schemes": [
+          "opentypeless"
+        ]
       }
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -100,6 +102,17 @@
         "files": {
           ".DirIcon": "icons/icon.png"
         }
+      }
+    },
+    "resources": {
+      "../prompts.zh-TW.txt": "prompts.zh-TW.txt"
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "TradChinese"
+        ],
+        "displayLanguageSelector": false
       }
     }
   }

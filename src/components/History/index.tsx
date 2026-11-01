@@ -196,7 +196,7 @@ export function History() {
                           whileTap={{ scaleX: 1.1, scaleY: 0.9 }}
                           transition={spring.jelly}
                           className="opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 p-1.5 rounded-[6px] hover:bg-bg-tertiary transition-all duration-200 bg-transparent border-none cursor-pointer text-text-tertiary hover:text-accent flex-shrink-0"
-                          aria-label={`Copy text: ${entry.polished_text.slice(0, 30)}`}
+                          aria-label={`${t('common.copy')}: ${entry.polished_text.slice(0, 30)}`}
                         >
                           <Copy size={13} />
                         </motion.button>

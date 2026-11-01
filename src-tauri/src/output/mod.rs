@@ -538,7 +538,7 @@ mod tests {
                 .warning
                 .as_ref()
                 .and_then(|warning| warning.details.as_deref()),
-            Some("Output error: keyboard failed")
+            Some("輸出錯誤：keyboard failed")
         );
         assert_eq!(
             outcome.insert_result.warning_code.as_deref(),
@@ -546,7 +546,7 @@ mod tests {
         );
         assert_eq!(
             outcome.insert_result.message.as_deref(),
-            Some("Output error: keyboard failed")
+            Some("輸出錯誤：keyboard failed")
         );
     }
 
@@ -647,7 +647,7 @@ mod tests {
         );
         assert_eq!(
             outcome.insert_result.message.as_deref(),
-            Some("Output error: sendinput failed")
+            Some("輸出錯誤：sendinput failed")
         );
     }
 

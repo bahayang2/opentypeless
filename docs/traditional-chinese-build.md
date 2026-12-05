@@ -67,3 +67,9 @@ API 金鑰的系統憑證庫不因更換執行檔而清除。
 繁體輸出規則會送給語言模型；一般聽寫在未啟用潤色或潤色失敗時，仍可能直接輸出辨識原文。
 
 安裝與備份目錄範例：`%LOCALAPPDATA%\OpenTypeless`、`%LOCALAPPDATA%\OpenTypelessBackups`。
+
+## 本機 Fun-ASR-Nano 與 OpenTypeless
+
+將 Nano 與 Whisper 分開部署，使用「本機／自訂 Whisper」的 OpenAI 相容協定。
+填入自己的服務網址（示例：`https://asr.example.com/v1`）、模型與獨立金鑰。
+用測試按鈕檢查語音辨識與靜音結果；切回時只還原原本的語音服務設定，不要覆蓋整份設定。

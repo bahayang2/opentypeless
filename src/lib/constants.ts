@@ -1,6 +1,10 @@
+import { version as packageVersion } from '../../package.json'
+
 // App metadata
+export const DEFAULT_UI_LANGUAGE = 'zh-TW'
+
 export const UI_LANGUAGES = [
-  { value: 'zh-TW', label: '繁體中文（臺灣）' },
+  { value: DEFAULT_UI_LANGUAGE, label: '繁體中文（臺灣）' },
   { value: 'en', label: 'English' },
   { value: 'zh', label: '簡體中文' },
   { value: 'ja', label: '日本語' },
@@ -14,7 +18,7 @@ export const UI_LANGUAGES = [
 ] as const
 
 export const APP_NAME = 'OpenTypeless'
-export const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? 'v1.1.61'
+export const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? `v${packageVersion}`
 export const CLIENT_VERSION_HEADER = 'X-OpenTypeless-Version'
 export const APP_VERSION_HEADER_VALUE = APP_VERSION.replace(/^v/i, '')
 export const APP_REPO_URL = 'https://github.com/tover0314-w/opentypeless'
@@ -76,9 +80,9 @@ export const LIFETIME_PLAN = {
   benefits: CLOUD_PLAN_BENEFITS,
 } satisfies CheckoutPlan
 
-export const CHECKOUT_PLANS: CheckoutPlan[] = [PRO_PLAN, LIFETIME_PLAN]
+export const CHECKOUT_PLANS: CheckoutPlan[] = [LIFETIME_PLAN, PRO_PLAN]
 
-export const DEFAULT_CHECKOUT_PRODUCT: CheckoutProduct = 'pro_monthly'
+export const DEFAULT_CHECKOUT_PRODUCT: CheckoutProduct = 'lifetime_starter'
 
 export const ACTIVE_CLOUD_PLANS = ['pro', 'lifetime_starter'] as const
 

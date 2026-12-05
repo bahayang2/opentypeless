@@ -14,8 +14,15 @@ if ($LASTEXITCODE) { throw 'npm ci 失敗。' }
 if ($LASTEXITCODE) { throw '前端測試失敗。' }
 & cargo.exe test --locked --lib --manifest-path src-tauri/Cargo.toml
 if ($LASTEXITCODE) { throw 'Rust 測試失敗。' }
-& npm.cmd run tauri -- build --bundles nsis
-if ($LASTEXITCODE) { throw 'Windows 安裝包建置失敗。' }
+# Use a file so the JSON survives both Windows PowerShell and npm.cmd argument parsing.
+$localConfig = Join-Path ([IO.Path]::GetTempPath()) ("opentypeless-local-$([Guid]::NewGuid()).json")
+try {
+    [IO.File]::WriteAllText($localConfig, '{"bundle":{"createUpdaterArtifacts":false}}')
+    & npm.cmd run tauri -- build --bundles nsis --no-sign --ci --config $localConfig -- --locked
+    if ($LASTEXITCODE) { throw 'Windows 安裝包建置失敗。' }
+} finally {
+    Remove-Item -LiteralPath $localConfig -ErrorAction SilentlyContinue
+}
 $executable = Join-Path (Get-Location) 'src-tauri\target\release\opentypeless.exe'
 $check = Start-Process -FilePath $executable -ArgumentList '--check-prompts' -WorkingDirectory $env:TEMP -Wait -PassThru
 if ($check.ExitCode -ne 0) { throw '外部提示詞載入驗證失敗。' }

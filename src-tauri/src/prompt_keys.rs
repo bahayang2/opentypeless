@@ -1,5 +1,10 @@
 pub(super) const REQUIRED: &[(&str, &[&str])] = &[
     ("polish.base", &[]),
+    ("polish.dictation", &[]),
+    ("polish.examples", &[]),
+    ("polish.example", &[]),
+    ("style.custom", &[]),
+    ("ask.transform", &[]),
     ("polish.selected_text", &[]),
     ("polish.thought_aware", &[]),
     ("section.operation", &[]),

@@ -94,17 +94,13 @@ mod tests {
     #[test]
     fn model_capabilities_requires_exact_certified_tuple() {
         assert_eq!(
-            model_capability("cloud", MANAGED_BASE, "default", "context-v1"),
+            model_capability("cloud", MANAGED_BASE, "default", CONTEXT_PROMPT_VERSION),
             ModelCapability::Certified
         );
     }
 
     #[test]
     fn model_capabilities_marks_same_provider_surface_as_best_effort() {
-        assert_eq!(
-            model_capability("cloud", MANAGED_BASE, "default", CONTEXT_PROMPT_VERSION),
-            ModelCapability::BestEffort
-        );
         assert_eq!(
             model_capability(
                 "cloud",

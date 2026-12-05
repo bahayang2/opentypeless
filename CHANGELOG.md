@@ -4,10 +4,56 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.95] - 2026-12-04
+
+### Changed
+- New installations default to the Organize cleanup option with automatic app-specific writing styles.
+- macOS onboarding provides a Keyboard Settings shortcut for Fn conflicts.
+
+### Fixed
+- macOS can register the default Fn shortcut after Accessibility permission is granted during onboarding.
+- macOS handles the first microphone permission prompt before a dictation session captures its target input field.
+- macOS checks focus inside application and window containers and verifies the target again before automatic paste.
+
+## [1.1.94] - 2026-12-02
+
+### Changed
+- Ordinary dictation uses one core polishing template for the preferred language, with localized examples for all ten interface languages. Explicit translation still uses its selected target.
+- Onboarding examples follow both the selected language and practice mode, and translation practice displays its target language.
+
+### Fixed
+- Refreshing the microphone list preserves an active preview when the input device has not changed.
+- A microphone preview that reaches its two-minute limit reports that it ended instead of showing a permission error.
+- Initial app data loading retries once without reloading the window.
+- Debian packages declare their WebKitGTK and other runtime dependencies.
+
+## [1.1.93] - 2026-11-30
+
+### Fixed
+- Prevent a Linux startup crash when a hidden capsule receives a mouse click-through request before GTK realizes it.
+- Keep Windows microphone preview and dictation running through recoverable WASAPI buffer discontinuities.
+- Retry microphone startup briefly when Windows reports that the device is busy and log the stage and audio error category if startup fails.
+
+## [1.1.92] - 2026-11-29
+
+### Changed
+- Shortened onboarding to one dictation practice using the existing floating capsule and live microphone feedback.
+- Grouped microphone, text output, and browser access in a consistent permission layout.
+- Consolidated writing preferences in Personalization while keeping provider and connection settings in Models.
+- Added a single polish-style selector, scene instructions, and compact advanced language settings.
+- New installations use Minimal polishing and automatic keyboard insertion with clipboard fallback; existing preferences are preserved.
+
+### Fixed
+- Keep the sign-in form accessible after signing out while account initialization is pending.
+- Check native shortcut registration before enabling onboarding practice and expose registration failures.
+- Apply the configured polish style to scene previews and avoid combining multiple competing expression-instruction sources.
+- Replace foreground-app and focused-window System Events polling on macOS with native lookups.
+- Strengthen Korean punctuation and factual-preservation instructions.
+
 ## [1.1.48] - 2026-07-08
 
 ### Added
-- Typeless-style default shortcuts: macOS `Fn`, Windows `Right Alt`, with separate Ask and translate shortcuts.
+- Default shortcuts: macOS `Fn`, Windows `Right Alt`, with separate Ask and translate shortcuts.
 - Linux keeps conservative defaults: `Ctrl+/` for dictation and `Ctrl+.` for Ask Anything.
 - Lightweight Ask Anything flow with capsule recording/thinking states and a compact answer note.
 - Selected-text context for Ask and polish, with safe truncation and explicit intent routing.

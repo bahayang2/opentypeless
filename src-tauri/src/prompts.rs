@@ -1,4 +1,4 @@
-//! Editable UTF-8 prompts beside the executable; never embedded in release builds.
+//! Editable UTF-8 prompts in the installed resources or beside a standalone executable.
 use std::{collections::HashMap, path::Path, sync::OnceLock};
 
 #[path = "prompt_keys.rs"]
@@ -93,36 +93,75 @@ fn load(path: &Path) -> Result<HashMap<String, String>, String> {
     parse(&text).map_err(|error| format!("提示詞檔案 {}：{error}", path.display()))
 }
 
-pub fn initialize() -> Result<(), String> {
+pub fn initialize(package_info: &tauri::PackageInfo) -> Result<(), String> {
     CATALOG
         .get_or_init(|| {
-            #[cfg(test)]
-            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join(FILE_NAME);
-            #[cfg(not(test))]
-            let path = std::env::current_exe()
-                .map_err(|error| format!("無法取得執行檔位置：{error}"))?
-                .parent()
-                .ok_or("無法取得執行檔目錄")?
-                .join(FILE_NAME);
-            load(&path)
+            let exe =
+                std::env::current_exe().map_err(|error| format!("無法取得執行檔位置：{error}"))?;
+            let sibling = exe.parent().ok_or("無法取得執行檔目錄")?.join(FILE_NAME);
+
+            // Only an absent file permits the platform resource lookup. An
+            // invalid or unreadable user-edited copy must fail explicitly.
+            match sibling.try_exists() {
+                Ok(true) => load(&sibling),
+                Ok(false) => {
+                    let dir = tauri::utils::platform::resource_dir(
+                        package_info,
+                        &tauri::utils::Env::default(),
+                    )
+                    .map_err(|error| format!("無法取得提示詞資源目錄：{error}"))?;
+                    load(&dir.join(FILE_NAME))
+                }
+                Err(error) => Err(format!("無法存取提示詞檔案 {}：{error}", sibling.display())),
+            }
         })
         .as_ref()
         .map(|_| ())
         .map_err(Clone::clone)
 }
 
+fn catalog() -> &'static HashMap<String, String> {
+    #[cfg(test)]
+    let result = CATALOG.get_or_init(|| {
+        load(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join(FILE_NAME),
+        )
+    });
+    #[cfg(not(test))]
+    let result = match CATALOG.get() {
+        Some(result) => result,
+        None => panic!("提示詞必須在啟動時成功載入"),
+    };
+    match result {
+        Ok(catalog) => catalog,
+        Err(error) => panic!("{error}"),
+    }
+}
+
 pub fn get(key: &str) -> &'static str {
-    initialize().expect("提示詞必須在啟動時成功載入");
-    CATALOG
-        .get()
-        .unwrap()
-        .as_ref()
-        .unwrap()
+    catalog()
         .get(key)
         .unwrap_or_else(|| panic!("未註冊的提示詞識別名稱：{key}"))
         .as_str()
+}
+
+pub(crate) fn is_traditional_chinese(language: &str) -> bool {
+    let mut parts = language.trim().split(['-', '_']);
+    let base = parts.next().unwrap_or_default();
+    let script_or_region = parts.next().unwrap_or_default();
+    base.eq_ignore_ascii_case("zh")
+        && (script_or_region.eq_ignore_ascii_case("TW")
+            || script_or_region.eq_ignore_ascii_case("Hant"))
+}
+
+pub(crate) fn localized_scene_prompt<'a>(language: &str, id: &str, default: &'a str) -> &'a str {
+    if is_traditional_chinese(language) {
+        catalog().get(id).map_or(default, String::as_str)
+    } else {
+        default
+    }
 }
 
 pub fn render(key: &str, values: &[(&str, &str)]) -> String {
@@ -149,13 +188,25 @@ fn render_template(template: &str, values: &[(&str, &str)]) -> String {
 }
 
 #[tauri::command]
-pub fn get_builtin_prompts() -> HashMap<String, String> {
-    initialize().expect("提示詞必須在啟動時成功載入");
-    CATALOG.get().unwrap().as_ref().unwrap().clone()
+pub fn get_builtin_prompts(language: &str) -> HashMap<String, String> {
+    keys::REQUIRED
+        .iter()
+        .filter_map(|&(id, _)| {
+            let default = crate::storage::builtin_scene_prompt(id)
+                .or_else(|| crate::storage::system_scene_prompt(id))?;
+            Some((
+                id.to_owned(),
+                localized_scene_prompt(language, id, default).to_owned(),
+            ))
+        })
+        .collect()
 }
 
-pub fn show_startup_error(message: &str) {
+pub fn show_startup_error(message: &str, show_dialog: bool) {
     eprintln!("{message}");
+    if !show_dialog {
+        return;
+    }
     #[cfg(target_os = "windows")]
     {
         let message: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();

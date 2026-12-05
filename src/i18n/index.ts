@@ -11,28 +11,119 @@ import es from './locales/es.json'
 import pt from './locales/pt.json'
 import ru from './locales/ru.json'
 import it from './locales/it.json'
+import { personalizationMessages } from './personalization'
+import { onboardingPracticeMessages } from './onboardingPractice'
+import { DEFAULT_UI_LANGUAGE, UI_LANGUAGES } from '../lib/constants'
+import { traditionalChineseOnboardingPractice, traditionalChinesePersonalization } from './zhTW'
 
-const savedLang =
-  typeof localStorage !== 'undefined' ? localStorage.getItem('ui_language') || 'zh-TW' : 'zh-TW'
+function cachedLanguage(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem('ui_language') || null : null
+  } catch {
+    return null
+  }
+}
+
+const savedLang = cachedLanguage()
 
 i18n.use(initReactI18next).init({
   resources: {
-    en: { translation: en },
-    zh: { translation: zh },
-    'zh-TW': { translation: zhTW },
-    ja: { translation: ja },
-    ko: { translation: ko },
-    fr: { translation: fr },
-    de: { translation: de },
-    es: { translation: es },
-    pt: { translation: pt },
-    ru: { translation: ru },
-    it: { translation: it },
+    en: {
+      translation: {
+        ...en,
+        onboarding: { ...en.onboarding, desktopPractice: onboardingPracticeMessages.en },
+        personalization: personalizationMessages.en,
+      },
+    },
+    zh: {
+      translation: {
+        ...zh,
+        onboarding: { ...zh.onboarding, desktopPractice: onboardingPracticeMessages.zh },
+        personalization: personalizationMessages.zh,
+      },
+    },
+    'zh-TW': {
+      translation: {
+        ...zhTW,
+        onboarding: { ...zhTW.onboarding, desktopPractice: traditionalChineseOnboardingPractice },
+        personalization: traditionalChinesePersonalization,
+      },
+    },
+    ja: {
+      translation: {
+        ...ja,
+        onboarding: { ...ja.onboarding, desktopPractice: onboardingPracticeMessages.ja },
+        personalization: personalizationMessages.ja,
+      },
+    },
+    ko: {
+      translation: {
+        ...ko,
+        onboarding: { ...ko.onboarding, desktopPractice: onboardingPracticeMessages.ko },
+        personalization: personalizationMessages.ko,
+      },
+    },
+    fr: {
+      translation: {
+        ...fr,
+        onboarding: { ...fr.onboarding, desktopPractice: onboardingPracticeMessages.fr },
+        personalization: personalizationMessages.fr,
+      },
+    },
+    de: {
+      translation: {
+        ...de,
+        onboarding: { ...de.onboarding, desktopPractice: onboardingPracticeMessages.de },
+        personalization: personalizationMessages.de,
+      },
+    },
+    es: {
+      translation: {
+        ...es,
+        onboarding: { ...es.onboarding, desktopPractice: onboardingPracticeMessages.es },
+        personalization: personalizationMessages.es,
+      },
+    },
+    pt: {
+      translation: {
+        ...pt,
+        onboarding: { ...pt.onboarding, desktopPractice: onboardingPracticeMessages.pt },
+        personalization: personalizationMessages.pt,
+      },
+    },
+    ru: {
+      translation: {
+        ...ru,
+        onboarding: { ...ru.onboarding, desktopPractice: onboardingPracticeMessages.ru },
+        personalization: personalizationMessages.ru,
+      },
+    },
+    it: {
+      translation: {
+        ...it,
+        onboarding: { ...it.onboarding, desktopPractice: onboardingPracticeMessages.it },
+        personalization: personalizationMessages.it,
+      },
+    },
   },
-  lng: savedLang,
-  fallbackLng: 'zh-TW',
-  supportedLngs: ['zh-TW', 'en', 'zh', 'ja', 'ko', 'fr', 'de', 'es', 'pt', 'ru', 'it'],
+  lng: savedLang ?? 'en',
+  fallbackLng: 'en',
+  supportedLngs: UI_LANGUAGES.map(({ value }) => value),
   interpolation: { escapeValue: false },
 })
+
+function syncDocumentLanguage() {
+  if (typeof document === 'undefined') return
+  document.documentElement.lang = i18n.resolvedLanguage || 'en'
+}
+
+i18n.on('languageChanged', syncDocumentLanguage)
+i18n.on('initialized', syncDocumentLanguage)
+syncDocumentLanguage()
+
+/** Desktop windows share the persisted locale; use the app default before native config arrives. */
+export function initializeDesktopLanguage() {
+  return i18n.changeLanguage(savedLang ?? DEFAULT_UI_LANGUAGE)
+}
 
 export default i18n

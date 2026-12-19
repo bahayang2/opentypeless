@@ -16,7 +16,11 @@ import { AskAnswerCard } from './AskAnswerCard'
 import { AskSources } from './AskSources'
 import { AskWebSearchStart } from './AskWebSearchStart'
 import type { AskWebSearchQuote } from '../../lib/askWebSearchCapability'
-import { capsuleErrorKeyFromPayload } from '../../lib/capsuleError'
+import {
+  capsuleErrorKeyFromPayload,
+  isRecognitionFailure,
+  RECOGNITION_ALERT_DISMISS_MS,
+} from '../../lib/capsuleError'
 import { toast } from '../toast-service'
 import { CitedAnswer } from './CitedAnswer'
 
@@ -54,7 +58,8 @@ export function AskPanel({
   const { t } = useTranslation()
   const [result, setResult] = useState<AskResultPayload | null>(null)
   const [dismissed, setDismissed] = useState(false)
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<{ readonly message: string } | null>(null)
+  const error = failure?.message ?? ''
   const [loading, setLoading] = useState(false)
   const [copied, setCopied] = useState(false)
   const [recordingContext, setRecordingContext] = useState<AskDictationStartResult | null>(null)
@@ -106,7 +111,7 @@ export function AskPanel({
       setDismissed(false)
       ignoreNextLocalResultRef.current = false
       setResult(payload)
-      setError('')
+      setFailure(null)
       setCopied(false)
       setRecordingContext(null)
       setAskDictationState('idle')
@@ -119,7 +124,7 @@ export function AskPanel({
     (message: string) => {
       setDismissed(false)
       ignoreNextLocalResultRef.current = false
-      setError(message)
+      setFailure({ message })
       setResult(null)
       setCopied(false)
       setRecordingContext(null)
@@ -134,7 +139,7 @@ export function AskPanel({
       setDismissed(false)
       ignoreNextLocalResultRef.current = false
       setResult(null)
-      setError('')
+      setFailure(null)
       setCopied(false)
       setRecordingContext(payload)
       ownsDictationRef.current = true
@@ -147,12 +152,13 @@ export function AskPanel({
   const beginDictation = useCallback(
     async (webSearch = false, quote?: AskWebSearchQuote) => {
       if (loadingRef.current || dictationStateRef.current !== 'idle') return
+      messageRevision.current += 1
       const owner = {}
       startupOwner.current = owner
 
       ignoreNextLocalResultRef.current = false
       setResult(null)
-      setError('')
+      setFailure(null)
       setCopied(false)
       setRecordingContext(null)
       setAskDictationState('recording')
@@ -173,7 +179,7 @@ export function AskPanel({
         ownsDictationRef.current = false
         setBusy(false)
         const message = e instanceof Error ? e.message : String(e)
-        setError(message === 'Ask cancelled' ? '' : message)
+        setFailure(message === 'Ask cancelled' ? null : { message })
         setRecordingContext(null)
         setAskDictationState('idle')
       }
@@ -187,7 +193,7 @@ export function AskPanel({
     const pendingStartup = startupRequest.current
     setAskDictationState('processing')
     setBusy(true)
-    setError('')
+    setFailure(null)
     setRecordingContext(null)
     if (owner && pendingStartup) {
       try {
@@ -262,7 +268,7 @@ export function AskPanel({
           if (!hidden || messageRevision.current !== revision) return
           setDismissed(true)
           setResult(null)
-          setError('')
+          setFailure(null)
           setCopied(false)
           setRecordingContext(null)
         },
@@ -274,6 +280,17 @@ export function AskPanel({
     },
     [embedded, hideStandaloneWindow, setAskDictationState, setBusy],
   )
+
+  useEffect(() => {
+    if (!failure || !isRecognitionFailure(capsuleErrorKeyFromPayload(failure.message))) return
+    const revision = messageRevision.current
+    const timer = setTimeout(() => {
+      if (messageRevision.current !== revision) return
+      setFailure((current) => (current === failure ? null : current))
+      if (!embedded) dismissStandalone()
+    }, RECOGNITION_ALERT_DISMISS_MS)
+    return () => clearTimeout(timer)
+  }, [dismissStandalone, embedded, failure])
 
   useEffect(() => {
     if (embedded) return

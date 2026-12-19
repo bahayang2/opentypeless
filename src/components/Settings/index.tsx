@@ -9,12 +9,7 @@ import { AboutPane } from './AboutPane'
 import { HelpPane } from './HelpPane'
 import { AccountPage } from '../AccountPage'
 import { useAutoSaveConfig } from './shared/useAutoSaveConfig'
-import {
-  SETTINGS_TABS,
-  paneFromHash,
-  updateCheckFromHash,
-  type SettingsTabId,
-} from './settingsTabs'
+import { SETTINGS_TABS, paneFromHash, type SettingsTabId } from './settingsTabs'
 
 interface Props {
   initialTab?: SettingsTabId
@@ -25,7 +20,6 @@ export function Settings({ initialTab, onClose }: Props) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(
     () => paneFromHash() ?? initialTab ?? 'general',
   )
-  const [updateCheck, setUpdateCheck] = useState(updateCheckFromHash)
   const [lessonMode, setLessonMode] = useState<PracticeOptions['mode'] | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const { t } = useTranslation()
@@ -35,7 +29,6 @@ export function Settings({ initialTab, onClose }: Props) {
     const syncRequestedPane = () => {
       const requested = paneFromHash()
       if (requested) setActiveTab(requested)
-      setUpdateCheck(updateCheckFromHash())
     }
     window.addEventListener('hashchange', syncRequestedPane)
     return () => window.removeEventListener('hashchange', syncRequestedPane)
@@ -103,7 +96,7 @@ export function Settings({ initialTab, onClose }: Props) {
             {activeTab === 'account' && <AccountPage embedded />}
             {activeTab === 'general' && <GeneralPane />}
             {activeTab === 'personalization' && <ScenesPane />}
-            {activeTab === 'about' && <AboutPane autoCheck={updateCheck} />}
+            {activeTab === 'about' && <AboutPane />}
             {activeTab === 'help' && <HelpPane onExploreFeatures={setLessonMode} />}
           </div>
         </div>

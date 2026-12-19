@@ -252,7 +252,7 @@ export function useTauriEvents({ legacyConfigEvents = true } = {}) {
         useCloudServiceStore.getState().clearIncident()
       }
       if (state === 'idle') {
-        // Don't clear pipelineError here — CapsuleError auto-resets after 2.5s.
+        // Leave dismissal to the capsule.
         // Clearing here would swallow errors from failed start() calls that
         // transition Recording → Idle in rapid succession.
         refreshHistory()

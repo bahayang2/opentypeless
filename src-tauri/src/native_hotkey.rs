@@ -1287,11 +1287,25 @@ mod platform {
         event: CgEventRef,
         user_info: *mut c_void,
     ) -> CgEventRef {
+        // A handler panic must not unwind into Core Graphics. On failure,
+        // leave the original event available to the system.
+        if super::callback_safety::guard(|| handle_tap_event(event_type, event, user_info)) {
+            std::ptr::null_mut()
+        } else {
+            event
+        }
+    }
+
+    fn handle_tap_event(
+        event_type: CgEventType,
+        event: CgEventRef,
+        user_info: *mut c_void,
+    ) -> bool {
         if user_info.is_null() {
-            return event;
+            return false;
         }
         if matches!(event_type, KEY_DOWN | KEY_UP | FLAGS_CHANGED) && event.is_null() {
-            return event;
+            return false;
         }
         if matches!(event_type, KEY_DOWN | KEY_UP | FLAGS_CHANGED)
             && !event.is_null()
@@ -1300,7 +1314,7 @@ mod platform {
                 unsafe { CGEventGetIntegerValueField(event, 41) },
             )
         {
-            return event;
+            return false;
         }
         let context = unsafe { &*(user_info as *const CallbackContext) };
         if context
@@ -1323,15 +1337,15 @@ mod platform {
                 drop(state);
             }
             FLAGS_CHANGED if handle_flags_changed(context, event) => {
-                return std::ptr::null_mut();
+                return true;
             }
             KEY_DOWN | KEY_UP if handle_key_event(context, event, event_type == KEY_DOWN) => {
-                return std::ptr::null_mut();
+                return true;
             }
             _ => {}
         }
 
-        event
+        false
     }
 
     fn handle_flags_changed(context: &CallbackContext, event: CgEventRef) -> bool {
@@ -1933,15 +1947,76 @@ mod platform {
     }
 }
 
+// Native OS callbacks must not unwind into a non-unwinding ABI. Windows
+// hook contexts are owned exclusively by their installing thread.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+mod callback_safety {
+    #[cfg(any(target_os = "windows", test))]
+    use std::cell::RefCell;
+    #[cfg(any(target_os = "windows", test))]
+    use std::rc::Rc;
+    #[cfg(test)]
+    use std::sync::Arc;
+
+    #[cfg(any(target_os = "windows", test))]
+    pub(super) struct CallbackSlot<T>(RefCell<Option<Rc<T>>>);
+
+    #[cfg(any(target_os = "windows", test))]
+    impl<T> CallbackSlot<T> {
+        pub(super) const fn new() -> Self {
+            Self(RefCell::new(None))
+        }
+
+        pub(super) fn set(&self, context: Rc<T>) {
+            // Drop the previous context outside the RefCell borrow: dropping a
+            // handler must not prevent reentrant access to the slot.
+            let previous = self.0.replace(Some(context));
+            drop(previous);
+        }
+
+        pub(super) fn get(&self) -> Option<Rc<T>> {
+            self.0.borrow().clone()
+        }
+
+        pub(super) fn clear(&self, context: &Rc<T>) {
+            let removed = {
+                let mut current = self.0.borrow_mut();
+                if current
+                    .as_ref()
+                    .is_some_and(|value| Rc::ptr_eq(value, context))
+                {
+                    current.take()
+                } else {
+                    None
+                }
+            };
+            drop(removed);
+        }
+    }
+
+    pub(super) fn guard(callback: impl FnOnce() -> bool) -> bool {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(callback)) {
+            Ok(accepted) => accepted,
+            Err(_) => {
+                // Do not log key codes, handler payloads, or dictated text.
+                tracing::error!("Native hotkey callback panicked; leaving event unconsumed");
+                false
+            }
+        }
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod platform {
+    use super::callback_safety::{guard, CallbackSlot};
     use super::{
         activate_pending_base, dispatch_native_base_edge, dispatch_native_combo_edge,
         dispatch_native_state_update, monitored_bindings_for_base, NativeComboKey,
         NativeComboState, NativeHotkeyHandler, NativeHotkeyTrigger, NativeMonitoredBinding,
     };
     use std::ptr;
-    use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering as AtomicOrdering};
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as AtomicOrdering};
     use std::sync::{mpsc, Arc};
     use std::thread;
     use std::time::Duration;
@@ -1967,7 +2042,9 @@ mod platform {
     const VK_RSHIFT: u32 = 0xA1;
     const VK_RMENU: u32 = 0xA5;
 
-    static HOOK_CONTEXT: AtomicPtr<CallbackContext> = AtomicPtr::new(ptr::null_mut());
+    thread_local! {
+        static HOOK_CONTEXT: CallbackSlot<CallbackContext> = const { CallbackSlot::new() };
+    }
 
     pub struct PlatformNativeMonitor {
         thread_id: u32,
@@ -2082,9 +2159,6 @@ mod platform {
         consumption: std::sync::Mutex<crate::shortcut_event_consumption::ShortcutEventConsumption>,
     }
 
-    unsafe impl Send for CallbackContext {}
-    unsafe impl Sync for CallbackContext {}
-
     fn run_keyboard_hook_loop(
         bindings: Vec<NativeMonitoredBinding>,
         _mode: super::InputMode,
@@ -2106,7 +2180,7 @@ mod platform {
                 return;
             }
 
-            let context = Box::into_raw(Box::new(CallbackContext {
+            let context = Rc::new(CallbackContext {
                 bindings,
                 handler,
                 hook: std::sync::Mutex::new(None),
@@ -2116,20 +2190,14 @@ mod platform {
                     ..Default::default()
                 }),
                 consumption: std::sync::Mutex::default(),
-            }));
-            HOOK_CONTEXT.store(context, AtomicOrdering::SeqCst);
+            });
+            HOOK_CONTEXT.with(|slot| slot.set(context.clone()));
 
             // Global low-level hooks should be installed with the current module handle.
             let module = GetModuleHandleW(ptr::null());
             if module.is_null() {
                 let error = GetLastError();
-                let _ = HOOK_CONTEXT.compare_exchange(
-                    context,
-                    ptr::null_mut(),
-                    AtomicOrdering::SeqCst,
-                    AtomicOrdering::SeqCst,
-                );
-                drop(Box::from_raw(context));
+                HOOK_CONTEXT.with(|slot| slot.clear(&context));
                 let _ = status_tx.send(Err(format!(
                     "Failed to resolve Windows module handle for native hotkey hook: Win32 error {error}"
                 )));
@@ -2138,23 +2206,17 @@ mod platform {
 
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), module, 0);
             if hook.is_null() {
-                let _ = HOOK_CONTEXT.compare_exchange(
-                    context,
-                    ptr::null_mut(),
-                    AtomicOrdering::SeqCst,
-                    AtomicOrdering::SeqCst,
-                );
-                drop(Box::from_raw(context));
+                let error = GetLastError();
+                HOOK_CONTEXT.with(|slot| slot.clear(&context));
                 let _ = status_tx.send(Err(format!(
-                    "Failed to install Windows native hotkey keyboard hook: Win32 error {}",
-                    GetLastError()
+                    "Failed to install Windows native hotkey keyboard hook: Win32 error {error}"
                 )));
                 return;
             }
-            *(*context).hook.lock().unwrap_or_else(|e| e.into_inner()) = Some(hook);
+            *context.hook.lock().unwrap_or_else(|e| e.into_inner()) = Some(hook);
 
             if startup.is_cancelled() {
-                cleanup_context(context);
+                cleanup_context(&context);
                 let _ = status_tx.send(Err(
                     "Windows native hotkey hook startup was cancelled after install".to_string(),
                 ));
@@ -2164,7 +2226,7 @@ mod platform {
             let timer = SetTimer(ptr::null_mut(), 0, 20, None);
             if timer == 0 {
                 let error = GetLastError();
-                cleanup_context(context);
+                cleanup_context(&context);
                 let _ = status_tx.send(Err(format!(
                     "Failed to start Windows shortcut timer: Win32 error {error}"
                 )));
@@ -2172,7 +2234,7 @@ mod platform {
             }
             if status_tx.send(Ok(thread_id)).is_err() || startup.is_cancelled() {
                 KillTimer(ptr::null_mut(), timer);
-                cleanup_context(context);
+                cleanup_context(&context);
                 return;
             }
 
@@ -2182,25 +2244,27 @@ mod platform {
                     break;
                 }
                 if message.message == WM_TIMER && message.wParam == timer {
-                    dispatch_native_state_update(
-                        &(*context).state,
-                        &(*context).handler,
-                        |state, collector| {
-                            if !state.pressed_at.is_some_and(|pressed_at| {
-                                pressed_at.elapsed() >= HOLD_COMBO_GRACE_PERIOD
-                            }) {
-                                return false;
-                            }
-                            let generation = state.edge_generation;
-                            activate_pending_base(
-                                state,
-                                &(*context).bindings,
-                                NativeHotkeyTrigger::RightAlt,
-                                generation,
-                                collector,
-                            )
-                        },
-                    );
+                    guard(|| {
+                        dispatch_native_state_update(
+                            &context.state,
+                            &context.handler,
+                            |state, collector| {
+                                if !state.pressed_at.is_some_and(|pressed_at| {
+                                    pressed_at.elapsed() >= HOLD_COMBO_GRACE_PERIOD
+                                }) {
+                                    return false;
+                                }
+                                let generation = state.edge_generation;
+                                activate_pending_base(
+                                    state,
+                                    &context.bindings,
+                                    NativeHotkeyTrigger::RightAlt,
+                                    generation,
+                                    collector,
+                                )
+                            },
+                        )
+                    });
                     continue;
                 }
                 let _ = TranslateMessage(&message);
@@ -2208,12 +2272,15 @@ mod platform {
             }
 
             KillTimer(ptr::null_mut(), timer);
-            cleanup_context(context);
+            cleanup_context(&context);
         }
     }
 
-    unsafe fn cleanup_context(context: *mut CallbackContext) {
-        if let Some(hook) = (*context)
+    unsafe fn cleanup_context(context: &Rc<CallbackContext>) {
+        // Stop routing new callbacks before unhooking. A callback already in
+        // progress owns an Rc, so clearing the slot cannot invalidate it.
+        HOOK_CONTEXT.with(|slot| slot.clear(context));
+        if let Some(hook) = context
             .hook
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -2226,13 +2293,6 @@ mod platform {
                 );
             }
         }
-        let _ = HOOK_CONTEXT.compare_exchange(
-            context,
-            ptr::null_mut(),
-            AtomicOrdering::SeqCst,
-            AtomicOrdering::SeqCst,
-        );
-        drop(Box::from_raw(context));
     }
 
     unsafe extern "system" fn low_level_keyboard_proc(
@@ -2240,14 +2300,19 @@ mod platform {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if code == HC_ACTION as i32 && lparam != 0 {
+        // A Rust panic must not unwind across the non-unwinding OS ABI. On
+        // failure, forward the event rather than claiming it was handled.
+        let accepted = guard(|| {
+            if code != HC_ACTION as i32 || lparam == 0 {
+                return false;
+            }
             let keyboard = *(lparam as *const KBDLLHOOKSTRUCT);
             let injected = (keyboard.flags & LLKHF_INJECTED) != 0;
-            if (!injected || accept_synthetic_events())
+            (!injected || accept_synthetic_events())
                 && dispatch_keyboard_event(keyboard.vkCode, wparam)
-            {
-                return 1;
-            }
+        });
+        if accepted {
+            return 1;
         }
 
         CallNextHookEx(ptr::null_mut(), code, wparam, lparam)
@@ -2260,7 +2325,7 @@ mod platform {
             _ => return false,
         };
 
-        let context = unsafe { callback_context() };
+        let context = callback_context();
         let Some(context) = context else {
             return false;
         };
@@ -2305,20 +2370,16 @@ mod platform {
         if !matches!(vk_code, VK_RMENU | VK_SPACE | VK_LSHIFT | VK_RSHIFT) {
             return false;
         }
-        context
+        let consumed = context
             .consumption
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .key_event_with_acceptance(vk_code as u16, pressed, || accepted)
+            .key_event_with_acceptance(vk_code as u16, pressed, || accepted);
+        consumed
     }
 
-    unsafe fn callback_context<'a>() -> Option<&'a CallbackContext> {
-        let ptr = HOOK_CONTEXT.load(AtomicOrdering::SeqCst);
-        if ptr.is_null() {
-            None
-        } else {
-            Some(&*ptr)
-        }
+    fn callback_context() -> Option<Rc<CallbackContext>> {
+        HOOK_CONTEXT.with(CallbackSlot::get)
     }
 
     fn accept_synthetic_events() -> bool {

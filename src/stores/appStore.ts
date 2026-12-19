@@ -103,6 +103,7 @@ export interface HotkeyConfig {
 }
 
 export interface PlatformCapabilities {
+  backgroundAudioMuteSupported: boolean
   os: 'macos' | 'windows' | 'linux' | 'unknown'
   sessionType: 'wayland' | 'x11' | 'unknown'
   globalHotkeyReliable: boolean
@@ -369,6 +370,7 @@ interface AppState {
 
   // Pipeline error
   pipelineError: string | null
+  pipelineErrorRevision: number
   pipelineErrorKey: CapsuleErrorKey | null
   pipelineErrorMessageKey: string | null
   retryAvailable: boolean
@@ -1099,6 +1101,7 @@ export const useAppStore = create<AppState>((set) => ({
   setLlmModels: (llmModels) => set({ llmModels }),
 
   pipelineError: null,
+  pipelineErrorRevision: 0,
   pipelineErrorKey: null,
   pipelineErrorMessageKey: null,
   retryAvailable: false,
@@ -1109,6 +1112,7 @@ export const useAppStore = create<AppState>((set) => ({
   setPipelineError: (pipelineError, messageKey) =>
     set((state) => ({
       pipelineError,
+      pipelineErrorRevision: state.pipelineErrorRevision + 1,
       pipelineErrorMessageKey: pipelineError === null ? null : (messageKey ?? null),
       pipelineErrorKey: pipelineError === null ? null : state.pipelineErrorKey,
       failedTakeId: pipelineError === null ? null : state.failedTakeId,

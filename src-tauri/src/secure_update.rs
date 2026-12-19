@@ -239,6 +239,10 @@ pub(crate) async fn check_secure_update<R: tauri::Runtime>(
         return Err("Update check requires the main window".into());
     }
     crate::update_install_request::ensure_local_window(&window)?;
+    // Local builds must never contact the upstream release service, even via stale IPC.
+    if !crate::APP_UPDATES_ENABLED {
+        return Ok(None);
+    }
     let updater = build_secure_updater(&window)?;
     let config: tauri_plugin_updater::Config = serde_json::from_value(
         window

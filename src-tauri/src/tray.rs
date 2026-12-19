@@ -441,8 +441,7 @@ struct TrayState<'a> {
 }
 
 fn tray_layout(labels: &TrayLabels, state: &TrayState<'_>) -> Vec<TrayEntry> {
-    let (update_label, update_enabled) = update_item(labels, state.update_status);
-    vec![
+    let mut entries = vec![
         item("open_home", labels.open_home),
         item("history", labels.history),
         item("add_word", labels.add_word),
@@ -484,19 +483,23 @@ fn tray_layout(labels: &TrayLabels, state: &TrayState<'_>) -> Vec<TrayEntry> {
             enabled: false,
             accelerator: None,
         },
-        TrayEntry::Item {
+    ];
+    if crate::APP_UPDATES_ENABLED {
+        let (update_label, update_enabled) = update_item(labels, state.update_status);
+        entries.push(TrayEntry::Item {
             id: "check_updates".to_string(),
             label: update_label.to_string(),
             enabled: update_enabled,
             accelerator: None,
-        },
-        TrayEntry::Item {
-            id: "quit".to_string(),
-            label: labels.quit.to_string(),
-            enabled: true,
-            accelerator: Some("CmdOrCtrl+Q"),
-        },
-    ]
+        });
+    }
+    entries.push(TrayEntry::Item {
+        id: "quit".to_string(),
+        label: labels.quit.to_string(),
+        enabled: true,
+        accelerator: Some("CmdOrCtrl+Q"),
+    });
+    entries
 }
 
 fn build_entry(

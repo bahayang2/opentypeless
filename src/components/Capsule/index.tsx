@@ -13,7 +13,12 @@ import {
   recoverUnfinishedTake,
   stopAskFlow,
 } from '../../lib/tauri'
-import { capsuleErrorKeyFromPayload, type CapsuleErrorKey } from '../../lib/capsuleError'
+import {
+  capsuleErrorKeyFromPayload,
+  isRecognitionFailure,
+  RECOGNITION_ALERT_DISMISS_MS,
+  type CapsuleErrorKey,
+} from '../../lib/capsuleError'
 import { historyRetryErrorKey } from '../../lib/historyRetryError'
 import {
   getCapsuleSize,
@@ -32,7 +37,6 @@ import { useRetryAndCopy } from './useRetryAndCopy'
 import { useCountdownRemainingMs } from './useCountdown'
 import { capsuleSystemSettingsUrl, openCapsuleSettings } from '../../lib/capsuleNavigation'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { useCapsuleUpdateNotice } from '../../hooks/useUpdateEvents'
 import { useSceneShortcutNotice } from '../../hooks/useSceneShortcutNotice'
 import { disposeCapsuleContextMenu, showCapsuleContextMenu } from '../../lib/capsuleContextMenu'
 
@@ -81,7 +85,6 @@ export function Capsule() {
 
   useCapsuleResize()
   useCapsuleClickThrough(rootRef)
-  useCapsuleUpdateNotice()
   useSceneShortcutNotice()
 
   const hasError = pipelineError !== null
@@ -419,6 +422,7 @@ const ALERT_PILL =
 function ErrorAlert() {
   const { t } = useTranslation()
   const pipelineError = useAppStore((s) => s.pipelineError)
+  const errorRevision = useAppStore((s) => s.pipelineErrorRevision)
   const errorKey = useAppStore((s) => s.pipelineErrorKey)
   const messageKey = useAppStore((s) => s.pipelineErrorMessageKey)
   const retryAvailable = useAppStore((s) => s.retryAvailable)
@@ -431,33 +435,37 @@ function ErrorAlert() {
   const message = messageKey ? t(messageKey) : pipelineError || t('capsule.errors.unknown')
   const retryable = errorKey !== null && RETRYABLE_ERRORS.has(errorKey)
   const recoverable = failedTakeId !== null && (errorKey === null || retryable)
+  const recognitionFailure =
+    errorKey === 'unknown' || errorKey === null || isRecognitionFailure(errorKey)
+  const dismissAfter = recognitionFailure
+    ? RECOGNITION_ALERT_DISMISS_MS
+    : recoverable || retryAvailable
+      ? 600_000
+      : 10_000
 
   useEffect(() => {
-    const timer = setTimeout(
-      () => {
-        const current = useAppStore.getState()
-        if (
-          current.pipelineError !== pipelineError ||
-          current.pipelineErrorKey !== errorKey ||
-          current.failedTakeId !== failedTakeId ||
-          current.retryAvailable !== retryAvailable
-        )
-          return
-        setPipelineError(null)
-        // A new recording may have started during the error window; do not clobber it.
-        if (useAppStore.getState().pipelineState === 'idle') resetRecording()
-      },
-      recoverable || retryAvailable ? 600000 : errorKey ? 10000 : 2500,
-    )
+    const timer = setTimeout(() => {
+      const current = useAppStore.getState()
+      if (
+        current.pipelineErrorRevision !== errorRevision ||
+        current.pipelineError !== pipelineError ||
+        current.pipelineErrorKey !== errorKey ||
+        current.pipelineErrorMessageKey !== messageKey
+      )
+        return
+      setPipelineError(null)
+      // A new recording may have started during the error window; do not clobber it.
+      if (current.pipelineState === 'idle') resetRecording()
+    }, dismissAfter)
     return () => clearTimeout(timer)
   }, [
     setPipelineError,
     resetRecording,
+    errorRevision,
     pipelineError,
     errorKey,
-    retryAvailable,
-    recoverable,
-    failedTakeId,
+    messageKey,
+    dismissAfter,
   ])
 
   const retryTake = () => {

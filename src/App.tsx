@@ -4,7 +4,6 @@ import i18n from './i18n'
 import { useTauriEvents } from './hooks/useTauriEvents'
 import { useConfigSync } from './hooks/useConfigSync'
 import { useHistorySyncScheduler } from './hooks/useHistorySyncScheduler'
-import { useMainUpdateEvents } from './hooks/useUpdateEvents'
 import { useInteractionSounds } from './hooks/useInteractionSounds'
 import { useTheme } from './hooks/useTheme'
 import { useAppStore } from './stores/appStore'
@@ -32,7 +31,7 @@ import { UpgradePage } from './components/UpgradePage'
 import { AccountPage } from './components/AccountPage'
 import { AskPanel } from './components/AskPanel'
 import { ToastContainer } from './components/Toast'
-import { UpdatePrompt } from './components/UpdatePrompt'
+import { BackgroundMuteNotice } from './components/BackgroundMuteNotice'
 import { useCapsulePractice } from './hooks/useCapsulePractice'
 
 function CapsuleApp() {
@@ -75,7 +74,6 @@ function MainApp() {
   const configSyncStatus = useConfigSync(startupAttempt)
   useHistorySyncScheduler()
   useTauriEvents({ legacyConfigEvents: false })
-  useMainUpdateEvents()
   useTheme()
 
   const onboardingCompleted = useAppStore((s) => s.onboardingCompleted)
@@ -251,7 +249,7 @@ function MainApp() {
           </div>
         </ModalFrame>
       )}
-      <UpdatePrompt />
+      <BackgroundMuteNotice />
       <ToastContainer />
     </MainLayout>
   )

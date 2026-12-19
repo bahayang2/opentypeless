@@ -3384,7 +3384,7 @@ dependencies = [
 
 [[package]]
 name = "opentypeless"
-version = "1.1.95"
+version = "1.1.98-local.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3412,6 +3412,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -3424,7 +3425,6 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-store",
  "tauri-plugin-updater",
- "tar",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -3432,6 +3432,8 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-sys 0.59.0",
  "x11rb",
  "zip",
@@ -4523,9 +4525,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.150"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -5420,8 +5422,6 @@ dependencies = [
 [[package]]
 name = "tauri-runtime-wry"
 version = "2.12.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8c14a025255cc9816d401635035075b09b6cc9973b7b8fd7b8fcb8753f30f92"
 dependencies = [
  "gtk",
  "http",

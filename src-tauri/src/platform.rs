@@ -4,6 +4,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct PlatformCapabilities {
     pub os: String,
+    pub background_audio_mute_supported: bool,
     pub session_type: String,
     pub global_hotkey_reliable: bool,
     pub keyboard_output_reliable: bool,
@@ -47,7 +48,9 @@ pub fn is_wayland_session() -> bool {
 }
 
 pub fn capabilities() -> PlatformCapabilities {
-    capabilities_for(current_os(), &current_session_type())
+    let mut capabilities = capabilities_for(current_os(), &current_session_type());
+    capabilities.background_audio_mute_supported = crate::audio::output_mute::is_supported();
+    capabilities
 }
 
 fn normalize_session_type(session_type: &str) -> &'static str {
@@ -66,6 +69,7 @@ fn capabilities_for(os: &str, session_type: &str) -> PlatformCapabilities {
 
     PlatformCapabilities {
         os: os.to_string(),
+        background_audio_mute_supported: matches!(os, "macos" | "windows"),
         session_type: normalized_session.to_string(),
         global_hotkey_reliable: !is_linux_wayland,
         keyboard_output_reliable: !is_linux_wayland,

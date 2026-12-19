@@ -10,6 +10,34 @@ commit b5a4071e439bef2b5eea76c3aa25e5ae84839e34, correcting the mutable output
 pointer in VariantStrIter::impl_get for RUSTSEC-2024-0429.
 It retains version 0.18.5 and is not an upstream 0.20 release.
 
+## Tauri Runtime Wry 2.12.5 upstream stability backport
+
+The crate is included under `src-tauri/vendor/tauri-runtime-wry`, with its
+original Apache-2.0 and MIT license files preserved. It contains the
+event-loop ownership fix from Tauri PR #15411. The MIT option follows.
+
+MIT License
+
+Copyright (c) 2017 - Present Tauri Apps Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## dasp_sample 0.11.0
 
 The locked crate declares MIT OR Apache-2.0. Its VCS metadata identifies
@@ -443,7 +471,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-## serde_json 1.0.150
+## serde_json 1.0.157
 
 The locked crate declares MIT OR Apache-2.0. The MIT option below is
 reproduced from LICENSE-MIT, which supplies no named copyright holder.

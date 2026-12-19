@@ -50,7 +50,7 @@ impl Drop for TranscriptCleanup {
             self.error
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .get_or_insert_with(|| "Ask transcription ended before completion".into());
+                .get_or_insert_with(|| "stt_failed".into());
         }
         self.done.notify_one();
     }
@@ -1235,7 +1235,8 @@ fn ask_stt_api_key(
     if config.stt_provider == "cloud" {
         return Ok(cloud_session.token.clone().unwrap_or_default());
     }
-    resolve_stt_config_secret(config, &SystemCredentialVault).map_err(|e| e.to_string())
+    resolve_stt_config_secret(config, &SystemCredentialVault)
+        .map_err(|_| "stt_not_configured".to_string())
 }
 
 fn cloud_auth_required_message() -> String {
@@ -1903,10 +1904,7 @@ async fn start_reserved_ask_with_options(
         if stt::config::stt_provider_requires_api_key(&config.stt_provider)
             && stt_api_key.is_empty()
         {
-            return Err(
-                "STT API key is not configured. Please set it in Models -> Speech Recognition."
-                    .to_string(),
-            );
+            return Err("stt_not_configured".into());
         }
 
         let custom_whisper_config = if config.stt_provider == stt::config::CUSTOM_WHISPER_PROVIDER
@@ -1914,7 +1912,8 @@ async fn start_reserved_ask_with_options(
             Some(stt::config::build_custom_whisper_config(
                 &config.stt_custom_base_url,
                 &config.stt_custom_model,
-            )?)
+            )
+            .map_err(|_| "stt_not_configured".to_string())?)
         } else {
             None
         };
@@ -1933,7 +1932,7 @@ async fn start_reserved_ask_with_options(
             custom_whisper_config,
             Some(client.inner().clone()),
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "stt_not_configured".to_string())?;
         let (mut handle, mut audio_rx) =
             AudioCaptureHandle::start(AudioConfig::for_device(&config.microphone_device))
             .map_err(|e| map_audio_capture_error(&e.to_string()))?;
@@ -1955,9 +1954,9 @@ async fn start_reserved_ask_with_options(
                 crate::audio::RecordingStartupError::Audio(error) => {
                     map_audio_capture_error(&error.to_string())
                 }
-                crate::audio::RecordingStartupError::Stt(error) => error.to_string(),
+                crate::audio::RecordingStartupError::Stt(error) => error.to_user_error().code,
                 crate::audio::RecordingStartupError::Timeout => {
-                    "Recording startup timed out after 30 seconds. Please try again.".to_string()
+                    "stt_timeout".to_string()
                 }
                 });
             }
@@ -2151,7 +2150,7 @@ async fn start_reserved_ask_with_options(
                             Some(data) => {
                                 if let Err(e) = provider.send_audio(&data).await {
                                     emit_owned_cloud_session_invalid(&app, &e, &cloud_session.session_epoch);
-                                    let message = e.to_string();
+                                    let message = e.to_user_error().code;
                                     *error.lock().unwrap_or_else(|err| err.into_inner()) = Some(message.clone());
                                     surface_async_recording_error(
                                         &app,
@@ -2171,7 +2170,7 @@ async fn start_reserved_ask_with_options(
                                     Ok(None) => {}
                                     Err(e) => {
                                         emit_owned_cloud_session_invalid(&app, &e, &cloud_session.session_epoch);
-                                        let message = e.to_string();
+                                        let message = e.to_user_error().code;
                                         *error.lock().unwrap_or_else(|err| err.into_inner()) = Some(message.clone());
                                         surface_async_recording_error(
                                             &app,
@@ -2195,6 +2194,7 @@ async fn start_reserved_ask_with_options(
                                 let _ = app.emit("ask:final", current);
                             }
                             Ok(Some(TranscriptEvent::Error { message })) => {
+                                let message = AppError::Config(message).to_user_error().code;
                                 *error.lock().unwrap_or_else(|err| err.into_inner()) = Some(message.clone());
                                 surface_async_recording_error(
                                     &app,
@@ -2206,7 +2206,7 @@ async fn start_reserved_ask_with_options(
                             }
                             Err(e) => {
                                 emit_owned_cloud_session_invalid(&app, &e, &cloud_session.session_epoch);
-                                let message = e.to_string();
+                                let message = e.to_user_error().code;
                                 *error.lock().unwrap_or_else(|err| err.into_inner()) = Some(message.clone());
                                 surface_async_recording_error(
                                     &app,
@@ -2424,7 +2424,7 @@ pub(crate) async fn stop_owned_ask_dictation(
         }
 
         crate::stt_finalize::wait_for_completion(&session.done, session.finalize_timeout)
-            .await.map_err(ask_app_error_message)?;
+            .await.map_err(|error| error.to_user_error().code)?;
 
         if let Some(message) = session
             .error

@@ -114,20 +114,46 @@ fn is_direct_openai(provider: &str, base_url: &str) -> bool {
             == Some(OPENAI_API_HOST)
 }
 
-fn is_reasoning_model_without_sampling_controls(model: &str) -> bool {
+/// Match a model family with a real boundary, including numeric minor versions.
+/// Do not mistake gpt-60 for gpt-6 or a vendor-prefixed ID for an official family.
+fn is_model_family(model: &str, family: &str) -> bool {
     let model = model.trim().to_ascii_lowercase();
-    model.starts_with("gpt-5")
-        || model == "o1"
-        || model.starts_with("o1-")
-        || model == "o3"
-        || model.starts_with("o3-")
-        || model == "o4"
-        || model.starts_with("o4-")
+    let Some(rest) = model.strip_prefix(family) else {
+        return false;
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    if let Some(suffix) = rest.strip_prefix('-') {
+        return !suffix.is_empty();
+    }
+    let Some(version) = rest.strip_prefix('.') else {
+        return false;
+    };
+    let version = match version.split_once('-') {
+        Some((version, suffix)) if !suffix.is_empty() => version,
+        Some(_) => return false,
+        None => version,
+    };
+    version
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn is_gpt6(model: &str) -> bool {
+    is_model_family(model, "gpt-6")
+}
+
+fn is_reasoning_model_without_sampling_controls(model: &str) -> bool {
+    ["gpt-5", "o1", "o3", "o4"]
+        .iter()
+        .any(|family| is_model_family(model, family))
 }
 
 pub fn request_timeout(provider: &str, base_url: &str, model: &str) -> Duration {
     if detect_api_kind(provider, base_url) == LlmApiKind::AnthropicMessages
         || is_reasoning_model_without_sampling_controls(model)
+        || (is_direct_openai(provider, base_url) && is_gpt6(model))
     {
         Duration::from_secs(60)
     } else {
@@ -196,7 +222,7 @@ pub fn build_chat_body(
             let object = body.as_object_mut().unwrap();
             if is_direct_openai(provider, base_url) {
                 object.insert("max_completion_tokens".to_string(), json!(max_tokens));
-                if !is_reasoning_model_without_sampling_controls(model) {
+                if !is_reasoning_model_without_sampling_controls(model) && !is_gpt6(model) {
                     object.insert("temperature".to_string(), json!(temperature));
                 }
             } else {

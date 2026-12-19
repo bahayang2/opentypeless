@@ -1131,6 +1131,32 @@ pub fn open_macos_keyboard_settings(window: tauri::Window) -> Result<(), String>
 }
 
 #[tauri::command]
+pub async fn get_background_mute_status(
+    app: tauri::AppHandle,
+) -> Result<crate::audio::output_mute_state::MuteStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::audio::output_mute::status(&app))
+        .await
+        .map_err(|_| "Background mute worker unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn resolve_background_mute_recovery(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    restore: bool,
+) -> Result<crate::audio::output_mute_state::MuteStatus, String> {
+    if window.label() != "main" {
+        return Err("Recovery is only available from the main window".into());
+    }
+    crate::update_install_request::ensure_local_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::audio::output_mute::resolve_recovery(&app, restore)
+    })
+    .await
+    .map_err(|_| "Background mute worker unavailable".to_string())?
+}
+
+#[tauri::command]
 pub fn get_platform_capabilities() -> platform::PlatformCapabilities {
     platform::capabilities()
 }

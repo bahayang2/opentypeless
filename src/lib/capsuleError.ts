@@ -76,6 +76,21 @@ function isStructuredCapsuleErrorKey(code: string): code is CapsuleErrorKey {
   return structuredCapsuleErrorKeys.has(code as CapsuleErrorKey)
 }
 
+// Reserve one short frame budget for React and the native window to update.
+export const RECOGNITION_ALERT_DISMISS_MS = 1_950
+
+export function isRecognitionFailure(key: CapsuleErrorKey | null): boolean {
+  return (
+    key?.startsWith('stt_') === true ||
+    key?.startsWith('speech_') === true ||
+    key === 'microphone_permission_required' ||
+    key === 'microphone_unavailable' ||
+    key === 'microphone_interrupted' ||
+    key === 'audio_failed' ||
+    key === 'no_network'
+  )
+}
+
 export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): CapsuleErrorKey {
   if (typeof payload !== 'string') {
     if ((payload.code === 'stt_failed' || payload.code === 'audio_failed') && payload.details) {
@@ -86,11 +101,7 @@ export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): Capsu
   }
 
   const normalized = payload.trim().toLowerCase()
-  if (normalized === 'stt_empty_result' || normalized === 'stt_no_speech_detected')
-    return normalized
-  if (isStructuredCapsuleErrorKey(normalized) && normalized.startsWith('ask_web_search_')) {
-    return normalized
-  }
+  if (isStructuredCapsuleErrorKey(normalized)) return normalized
   if (
     normalized === 'llm response was truncated' ||
     normalized === 'anthropic llm response was truncated' ||
@@ -111,10 +122,13 @@ export function capsuleErrorKeyFromPayload(payload: PipelineErrorPayload): Capsu
   }
   if (
     normalized.includes('microphone') &&
-    (normalized.includes('permission denied') || normalized.includes('permission required'))
+    (normalized.includes('permission denied') ||
+      normalized.includes('permission required') ||
+      normalized.includes('permission is required'))
   ) {
     return 'microphone_permission_required'
   }
+  if (normalized.startsWith('microphone unavailable')) return 'microphone_unavailable'
   if (
     normalized.includes('network is unreachable') ||
     normalized.includes('no internet connection') ||

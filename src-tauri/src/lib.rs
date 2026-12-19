@@ -59,6 +59,8 @@ mod system_input_recovery;
 pub mod tray;
 mod update_archive;
 mod update_install_request;
+
+const APP_UPDATES_ENABLED: bool = false;
 pub mod voice_intent;
 mod voice_operation;
 mod window_state;
@@ -2098,7 +2100,7 @@ pub fn run() {
             ))));
             hotkey::install_recording_command_queue(&app_handle);
             app.manage(audio::output_mute::BackgroundMute::default());
-            audio::output_mute::restore_after_unclean_exit(&app_handle);
+            audio::output_mute::initialize(&app_handle, initial_config.mute_background_audio);
             app.manage(AskHotkeyCache(Arc::new(Mutex::new(
                 initial_config.ask_hotkey.clone(),
             ))));
@@ -2198,15 +2200,6 @@ pub fn run() {
                     "settings" => show_main_window_at(app, "#/settings?pane=general"),
                     "history" => show_main_window_at(app, "#/history"),
                     "account" => show_main_window_at(app, "#/account"),
-                    "check_updates" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.emit("tray:check-updates", ());
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                            refresh_tray(app);
-                        }
-                    }
                     "about" => show_main_window_at(app, "#/settings?pane=about"),
                     id => {
                         if let Some(device) = tray::microphone_selection_from_menu_id(id) {
@@ -2469,6 +2462,8 @@ pub fn run() {
             commands::misc::set_tray_update_status,
             commands::misc::is_development_build,
             commands::misc::get_platform_capabilities,
+            commands::misc::get_background_mute_status,
+            commands::misc::resolve_background_mute_recovery,
             commands::misc::get_hotkey_registration_error,
             commands::misc::get_hotkey_status,
             commands::misc::get_system_diagnostics,

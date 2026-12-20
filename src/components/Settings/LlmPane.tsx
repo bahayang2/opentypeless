@@ -3,7 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../stores/appStore'
 import type { PolishStyle } from '../../stores/appStore'
 import { hasManagedCloudAccess, useAuthStore } from '../../stores/authStore'
-import { LLM_PROVIDERS, LLM_DEFAULT_CONFIG, llmProviderRequiresApiKey } from '../../lib/constants'
+import {
+  LLM_PROVIDERS,
+  LLM_DEFAULT_CONFIG,
+  canListLocalModels,
+  llmProviderRequiresApiKey,
+} from '../../lib/constants'
 import {
   benchLlmConnection,
   fetchLlmModels,
@@ -91,6 +96,7 @@ export function LlmPane({
 
   const isCloud = config.llm_provider === 'cloud'
   const requiresApiKey = llmProviderRequiresApiKey(config.llm_provider)
+  const localModels = canListLocalModels(config.llm_provider, config.llm_base_url)
   const polishPromptLength = config.polish_custom_prompt.length
   const hasCustomPolishConfig = config.polish_custom_prompt.trim().length > 0
   const goUpgrade = () => {
@@ -100,6 +106,8 @@ export function LlmPane({
   const models = useAppStore((s) => s.llmModels)
   const setModels = useAppStore((s) => s.setLlmModels)
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [modelFeedback, setModelFeedback] = useState<'error' | 'empty' | null>(null)
+  const [openRequest, setOpenRequest] = useState(0)
   const [testErrorMessage, setTestErrorMessage] = useState<string | null>(null)
   const [polishAdvancedOpen, setPolishAdvancedOpen] = useState(hasCustomPolishConfig)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -127,6 +135,7 @@ export function LlmPane({
     modelRequestId.current += 1
     pendingModelRequest.current = null
     setFetchingModels(false)
+    setModelFeedback(null)
   }, [config.llm_provider, config.llm_base_url, config.llm_api_key])
   const testRequestId = useRef(0)
   const testPending = useRef(false)
@@ -248,8 +257,8 @@ export function LlmPane({
   }, [grouped])
 
   const doFetchModels = useCallback(
-    async (apiKey: string, provider: string, baseUrl: string) => {
-      if (!baseUrl.trim() || (llmProviderRequiresApiKey(provider) && !apiKey.trim())) return
+    async (apiKey: string, provider: string, baseUrl: string, manual = false) => {
+      if (!baseUrl.trim() || (requiresApiKey && !apiKey.trim() && !(manual && localModels))) return
       if (pendingModelRequest.current !== null) return
       const stateBeforeRequest = useAppStore.getState()
       if (
@@ -261,29 +270,34 @@ export function LlmPane({
       const requestId = ++modelRequestId.current
       const cacheBeforeRequest = stateBeforeRequest.llmModels
       const configBeforeRequest = stateBeforeRequest.config
+      const isCurrent = () => {
+        const current = useAppStore.getState()
+        return (
+          requestId === modelRequestId.current &&
+          current.llmModels === cacheBeforeRequest &&
+          current.config.llm_provider === configBeforeRequest.llm_provider &&
+          current.config.llm_base_url === configBeforeRequest.llm_base_url &&
+          current.config.llm_api_key === configBeforeRequest.llm_api_key
+        )
+      }
+      if (manual && debounceRef.current) clearTimeout(debounceRef.current)
       pendingModelRequest.current = requestId
       setFetchingModels(true)
+      setModelFeedback(null)
       try {
         const list = await fetchLlmModels(apiKey, provider, baseUrl)
-        const currentState = useAppStore.getState()
-        if (
-          requestId !== modelRequestId.current ||
-          currentState.llmModels !== cacheBeforeRequest ||
-          currentState.config.llm_provider !== configBeforeRequest.llm_provider ||
-          currentState.config.llm_base_url !== configBeforeRequest.llm_base_url ||
-          currentState.config.llm_api_key !== configBeforeRequest.llm_api_key
-        )
-          return
+        if (!isCurrent()) return
+        if (!list.length) return setModelFeedback('empty')
         setModels(list)
+        if (manual) setOpenRequest((request) => request + 1)
       } catch {
-        // Do not clear existing cache on failure — avoids infinite retry loop
-        // (clearing would re-trigger the useEffect that checks models.length > 0)
+        if (isCurrent()) setModelFeedback('error')
       } finally {
         if (pendingModelRequest.current === requestId) pendingModelRequest.current = null
         if (requestId === modelRequestId.current) setFetchingModels(false)
       }
     },
-    [setModels, config.llm_api_key],
+    [setModels, config.llm_api_key, requiresApiKey, localModels],
   )
 
   // Auto-fetch when API key or base URL changes (debounced); skips if models already cached
@@ -356,6 +370,7 @@ export function LlmPane({
     modelRequestId.current += 1
     pendingModelRequest.current = null
     setFetchingModels(false)
+    setModelFeedback(null)
     testPending.current = false
     setLlmTestStatus('idle')
     setLlmLatencyMs(null)
@@ -508,12 +523,12 @@ export function LlmPane({
                   <button
                     type="button"
                     onClick={() =>
-                      doFetchModels(llmApiKey, config.llm_provider, config.llm_base_url)
+                      doFetchModels(llmApiKey, config.llm_provider, config.llm_base_url, true)
                     }
                     disabled={
                       fetchingModels ||
                       !config.llm_base_url.trim() ||
-                      (requiresApiKey && !llmApiKey.trim())
+                      (requiresApiKey && !llmApiKey.trim() && !localModels)
                     }
                     className="btn-outline grid h-10 w-10 shrink-0 cursor-pointer place-items-center text-text-secondary disabled:cursor-not-allowed disabled:opacity-40"
                     title={t('settings.fetchModels')}
@@ -527,6 +542,7 @@ export function LlmPane({
                   label={t('settings.model')}
                   value={config.llm_model}
                   models={models}
+                  openRequest={openRequest}
                   onChange={(model) => {
                     updateConfig({ llm_model: model })
                     resetTest()
@@ -534,10 +550,16 @@ export function LlmPane({
                   placeholder={t('settings.llmModelPlaceholder')}
                 />
               </SettingsControlGroup>
-              {models.length > 0 && (
-                <p className="m-0 text-[11px] text-text-tertiary">
-                  {t('settings.modelsAvailable', { count: models.length })}
+              {modelFeedback === 'error' ? (
+                <p role="alert" className="m-0 text-[12px] text-error">
+                  {t('settings.connectionFailed')}
                 </p>
+              ) : (
+                (modelFeedback === 'empty' || models.length > 0) && (
+                  <p role="status" className="m-0 text-[11px] text-text-tertiary">
+                    {t('settings.modelsAvailable', { count: modelFeedback ? 0 : models.length })}
+                  </p>
+                )
               )}
             </SettingsRow>
           )}

@@ -8,6 +8,7 @@ import {
   STT_PROVIDERS,
 } from '../../lib/constants'
 import { testSttConnection } from '../../lib/tauri'
+import { CustomWhisperModelInput } from '../shared/CustomWhisperModelInput'
 import { Select } from '../shared/Select'
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 
@@ -153,11 +154,10 @@ export function SttSetupStep() {
             />
           </Field>
           <Field label={t('onboarding.llm.modelLabel')}>
-            <input
-              className="field-control"
-              aria-label={t('onboarding.llm.modelLabel')}
-              value={config.stt_custom_model}
-              onChange={(event) => updateConfig({ stt_custom_model: event.target.value })}
+            <CustomWhisperModelInput
+              onboarding
+              apiKey={config.stt_custom_api_key}
+              onChange={(model) => updateConfig({ stt_custom_model: model })}
             />
           </Field>
         </div>

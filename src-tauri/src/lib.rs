@@ -48,10 +48,12 @@ mod secure_update;
 pub mod selection;
 mod session_commit;
 mod session_recovery;
+mod settings_file;
 mod shortcut_capture;
 mod shortcut_event_consumption;
 mod shortcut_lease;
 mod shortcut_release;
+mod startup;
 pub mod storage;
 pub mod stt;
 pub mod stt_finalize;
@@ -2003,7 +2005,7 @@ pub fn run() {
             Mutex::new(uuid::Uuid::new_v4().to_string()),
         ));
 
-    builder
+    let builder = builder
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(
@@ -2043,18 +2045,9 @@ pub fn run() {
 
             let app_handle = app.handle().clone();
 
-            // Initialize data directory and database
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            let db_path = data_dir.join("opentypeless.db");
-
-            // Initialize stores
-            let config_manager = storage::ConfigManager::new(app_handle.clone());
+            // Startup stores are loaded before configured WebViews are created.
+            let config_manager = app.state::<storage::ConfigManager>();
             let mut initial_config = tauri::async_runtime::block_on(config_manager.load())?;
-            let history_store = storage::HistoryStore::new(db_path.clone())
-                .map_err(|e| anyhow::anyhow!("Failed to init history store: {}", e))?;
-            let dictionary_store = storage::DictionaryStore::new(db_path)
-                .map_err(|e| anyhow::anyhow!("Failed to init dictionary store: {}", e))?;
 
             let shared_client = build_shared_http_client();
 
@@ -2082,12 +2075,9 @@ pub fn run() {
 
             // Load initial config to get hotkey
             sync_auto_start_preference(&app_handle, &config_manager, &mut initial_config);
-            app.manage(config_manager);
-            app.manage(history_store);
             app.manage(audio::preview::MicrophonePreview::default());
             app.manage(practice::PracticeState::default());
             app.manage(practice_shortcut::PracticeShortcutLease::default());
-            app.manage(dictionary_store);
             app.manage(edit_learning::EditLearningState::default());
             app.manage(app_mapping_store);
             app.manage(shared_client);
@@ -2109,8 +2099,6 @@ pub fn run() {
                     .unwrap_or_default(),
             ))));
             app.manage(native_hotkey::NativeHotkeyRuntime::default());
-            let hotkey_registration_error = Arc::new(Mutex::new(None));
-            app.manage(HotkeyRegistrationError(hotkey_registration_error.clone()));
             let hotkey_supervisor = hotkey::HotkeySupervisor::default();
             #[cfg(target_os = "macos")]
             hotkey_supervisor.observe_accessibility(pipeline::is_accessibility_trusted());
@@ -2394,9 +2382,12 @@ pub fn run() {
             commands::config::get_config_commit,
             commands::config::update_config,
             commands::config::update_scene_configuration,
+            commands::llm::fetch_stt_models,
             commands::config::set_active_scene,
             commands::credentials::get_credential_status,
             commands::credentials::read_credential,
+            commands::local_settings::export_local_settings,
+            commands::local_settings::import_local_settings,
             commands::credentials::set_credential,
             commands::credentials::clear_credential,
             commands::credentials::migrate_legacy_credentials,
@@ -2475,8 +2466,8 @@ pub fn run() {
             commands::config::set_cloud_session_snapshot,
             commands::config::begin_cloud_session_commit,
             commands::config::cancel_cloud_session_commit,
-        ])
-        .build(context)
+        ]);
+    startup::build(builder, context)
         .expect("error while building tauri application")
         .run(|_app, _event| {
             if matches!(_event, tauri::RunEvent::Exit) {

@@ -1,5 +1,10 @@
 //! Editable UTF-8 prompts in the installed resources or beside a standalone executable.
-use std::{collections::HashMap, path::Path, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 #[path = "prompt_keys.rs"]
 mod keys;
@@ -91,6 +96,39 @@ fn load(path: &Path) -> Result<HashMap<String, String>, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("無法讀取提示詞檔案 {}：{error}", path.display()))?;
     parse(&text).map_err(|error| format!("提示詞檔案 {}：{error}", path.display()))
+}
+
+fn sibling_path() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .map(|exe| exe.with_file_name(FILE_NAME))
+        .map_err(|_| "io".to_string())
+}
+
+pub(crate) fn backup_text() -> Result<String, String> {
+    read_backup_text(&sibling_path()?)
+}
+
+fn read_backup_text(path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|_| "io")?;
+    let text = String::from_utf8(bytes).map_err(|_| "invalid_file")?;
+    validate_backup_text(&text)?;
+    Ok(text)
+}
+
+pub(crate) fn validate_backup_text(text: &str) -> Result<(), String> {
+    parse(text)
+        .map(|_| ())
+        .map_err(|_| "invalid_file".to_string())
+}
+
+pub(crate) fn replace_backup_text(text: &str) -> Result<(), String> {
+    replace_text_at(&sibling_path()?, text)
+}
+
+fn replace_text_at(path: &Path, text: &str) -> Result<(), String> {
+    validate_backup_text(text)?;
+    // Keep the current catalog intact until restart, including on rollback.
+    crate::settings_file::write_atomic(path, text.as_bytes()).map_err(|_| "io".to_string())
 }
 
 pub fn initialize(package_info: &tauri::PackageInfo) -> Result<(), String> {

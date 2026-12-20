@@ -5,6 +5,7 @@ import { UI_LANGUAGES } from '../../lib/constants'
 import { useAppStore } from '../../stores/appStore'
 import { Mic, Languages, MessageCircleQuestion } from 'lucide-react'
 import { BrandMark } from '../MainLayout/BrandMark'
+import { SettingsTransferButton } from '../Settings/SettingsTransferButton'
 
 export function WelcomeStep() {
   const { t } = useTranslation()
@@ -25,7 +26,7 @@ export function WelcomeStep() {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[760px] flex-col justify-center gap-6">
+    <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col justify-center gap-6">
       <div className="text-center py-4">
         <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-[18px] bg-accent text-white">
           <BrandMark size={32} />
@@ -58,9 +59,12 @@ export function WelcomeStep() {
       </div>
 
       <div>
-        <p className="text-[13px] font-medium text-text-secondary mb-3">
-          {t('onboarding.selectLanguage')}
-        </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[13px] font-medium text-text-secondary">
+            {t('onboarding.selectLanguage')}
+          </p>
+          <SettingsTransferButton mode="import" onboarding />
+        </div>
         <div className="grid grid-cols-5 gap-3">
           {UI_LANGUAGES.map((lang) => (
             <button

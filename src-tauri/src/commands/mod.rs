@@ -8,6 +8,7 @@ pub mod credentials;
 pub mod dictionary;
 pub mod history;
 pub mod llm;
+pub mod local_settings;
 pub mod misc;
 pub mod practice;
 pub mod scene_preview;

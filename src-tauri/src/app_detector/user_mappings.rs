@@ -1,8 +1,9 @@
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
-use tauri_plugin_store::StoreExt;
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::registry::AppRegistry;
@@ -101,6 +102,37 @@ pub(crate) struct UserAppMappingCollection {
 }
 
 impl UserAppMappingCollection {
+    fn stored_value(&self) -> Result<Value, String> {
+        serde_json::to_value(StoredMappingState {
+            version: MAPPING_STORE_VERSION,
+            mappings: self.mappings.clone(),
+        })
+        .map_err(|_| "invalid_file".to_string())
+    }
+
+    fn from_backup(value: &Value) -> Result<Self, String> {
+        let state: StoredMappingState =
+            serde_json::from_value(value.clone()).map_err(|_| "invalid_file")?;
+        let mut ids = HashSet::new();
+        for mapping in &state.mappings {
+            let id = Uuid::parse_str(&mapping.id).map_err(|_| "invalid_file")?;
+            if !ids.insert(id)
+                || mapping
+                    .scene_id
+                    .as_deref()
+                    .is_some_and(|id| id.contains(char::is_control))
+            {
+                return Err("invalid_file".to_string());
+            }
+        }
+        // Startup tolerates legacy data; a restore must never repair or drop any field.
+        let collection = Self::from_stored(state.mappings);
+        if collection.stored_value()? != *value {
+            return Err("invalid_file".to_string());
+        }
+        Ok(collection)
+    }
+
     fn from_stored(mappings: Vec<CustomAppMapping>) -> Self {
         let mut seen = HashSet::new();
         let mut normalized = Vec::new();
@@ -453,26 +485,44 @@ struct StoredMappingState {
     mappings: Vec<CustomAppMapping>,
 }
 
+fn read_store(path: &Path) -> Result<serde_json::Map<String, Value>, &'static str> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "invalid_file"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(_) => Err("io"),
+    }
+}
+
 #[derive(Clone)]
 pub struct UserAppMappingStore {
-    app_handle: Option<tauri::AppHandle>,
+    path: Result<Option<PathBuf>, &'static str>,
     collection: Arc<RwLock<UserAppMappingCollection>>,
     registry: AppRegistry,
 }
 
 impl UserAppMappingStore {
     pub fn new(app_handle: tauri::AppHandle, registry: AppRegistry) -> Self {
-        let mappings = app_handle
-            .store(MAPPING_STORE_FILE)
-            .ok()
-            .and_then(|store| store.get(MAPPING_STORE_KEY))
-            .and_then(|value| serde_json::from_value::<StoredMappingState>(value.clone()).ok())
-            .filter(|state| state.version == MAPPING_STORE_VERSION)
-            .map(|state| state.mappings)
-            .unwrap_or_default();
+        let path = tauri_plugin_store::resolve_store_path(&app_handle, MAPPING_STORE_FILE)
+            .map_err(|_| "io");
+        Self::from_path(path, registry)
+    }
+
+    fn from_path(path: Result<PathBuf, &'static str>, registry: AppRegistry) -> Self {
+        let mut collection = UserAppMappingCollection::default();
+        let path = path.and_then(|path| {
+            if let Some(value) = read_store(&path)?.remove(MAPPING_STORE_KEY) {
+                let state: StoredMappingState =
+                    serde_json::from_value(value).map_err(|_| "invalid_file")?;
+                if state.version != MAPPING_STORE_VERSION {
+                    return Err("invalid_file");
+                }
+                collection = UserAppMappingCollection::from_stored(state.mappings);
+            }
+            Ok(Some(path))
+        });
         Self {
-            app_handle: Some(app_handle),
-            collection: Arc::new(RwLock::new(UserAppMappingCollection::from_stored(mappings))),
+            path,
+            collection: Arc::new(RwLock::new(collection)),
             registry,
         }
     }
@@ -480,10 +530,31 @@ impl UserAppMappingStore {
     #[cfg(test)]
     pub(crate) fn memory(registry: AppRegistry) -> Self {
         Self {
-            app_handle: None,
+            path: Ok(None),
             collection: Arc::new(RwLock::new(UserAppMappingCollection::default())),
             registry,
         }
+    }
+
+    pub(crate) fn backup_mappings(&self) -> Result<Value, String> {
+        self.path.as_ref().map_err(|error| *error)?;
+        let collection = self.collection.read().map_err(|_| "io")?;
+        let value = collection.stored_value()?;
+        self.validate_backup_mappings(&value)?;
+        Ok(value)
+    }
+
+    pub(crate) fn validate_backup_mappings(&self, value: &Value) -> Result<(), String> {
+        UserAppMappingCollection::from_backup(value).map(|_| ())
+    }
+
+    pub(crate) fn replace_backup_mappings(&self, value: &Value) -> Result<(), String> {
+        let next = UserAppMappingCollection::from_backup(value)?;
+        self.mutate(|collection| {
+            *collection = next;
+            Ok(())
+        })
+        .map_err(|_| "io".to_string())
     }
 
     pub(crate) fn resolve(&self, signals: &ContextSignals) -> ResolvedProfile {
@@ -585,20 +656,22 @@ impl UserAppMappingStore {
     }
 
     fn persist(&self, collection: &UserAppMappingCollection) -> Result<(), String> {
-        let Some(app_handle) = self.app_handle.as_ref() else {
+        let Some(path) = self
+            .path
+            .as_ref()
+            .map_err(|_| "custom_app_mapping_store_unavailable")?
+        else {
             return Ok(());
         };
-        let store = app_handle
-            .store(MAPPING_STORE_FILE)
-            .map_err(|_| "custom_app_mapping_store_unavailable".to_string())?;
-        let value = serde_json::to_value(StoredMappingState {
-            version: MAPPING_STORE_VERSION,
-            mappings: collection.mappings.clone(),
-        })
-        .map_err(|_| "custom_app_mapping_store_invalid".to_string())?;
-        store.set(MAPPING_STORE_KEY, value);
-        store
-            .save()
+        // Keep the plugin's JSON layout without its in-place writes or exit-time autosave.
+        let mut store = read_store(path).map_err(|_| "custom_app_mapping_store_unavailable")?;
+        let value = collection
+            .stored_value()
+            .map_err(|_| "custom_app_mapping_store_invalid")?;
+        store.insert(MAPPING_STORE_KEY.to_string(), value);
+        let bytes =
+            serde_json::to_vec_pretty(&store).map_err(|_| "custom_app_mapping_store_invalid")?;
+        crate::settings_file::write_atomic(path, &bytes)
             .map_err(|_| "custom_app_mapping_store_save_failed".to_string())
     }
 }

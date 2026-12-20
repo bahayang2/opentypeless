@@ -4,6 +4,7 @@ import { useAppStore, type LlmProvider } from '../../stores/appStore'
 import {
   LLM_DEFAULT_CONFIG,
   ONBOARDING_LLM_PROVIDERS,
+  canListLocalModels,
   llmProviderRequiresApiKey,
 } from '../../lib/constants'
 import { testLlmConnection, fetchLlmModels } from '../../lib/tauri'
@@ -20,6 +21,8 @@ export function LlmSetupStep() {
 
   const [models, setModels] = useState<string[]>([])
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [modelFeedback, setModelFeedback] = useState<'error' | 'empty' | null>(null)
+  const [openRequest, setOpenRequest] = useState(0)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const testRequestId = useRef(0)
   const testPending = useRef(false)
@@ -32,6 +35,7 @@ export function LlmSetupStep() {
     ? config.llm_provider
     : fallbackProvider
   const requiresApiKey = llmProviderRequiresApiKey(selectedProvider)
+  const localModels = canListLocalModels(selectedProvider, config.llm_base_url)
   const endpointIdentity = JSON.stringify([
     selectedProvider,
     config.llm_api_key,
@@ -55,6 +59,7 @@ export function LlmSetupStep() {
     modelRequestId.current += 1
     setModels([])
     setFetchingModels(false)
+    setModelFeedback(null)
   }, [endpointIdentity])
 
   useEffect(
@@ -88,31 +93,36 @@ export function LlmSetupStep() {
     updateConfig,
   ])
 
-  const doFetchModels = useCallback(async (apiKey: string, provider: string, baseUrl: string) => {
-    if (!baseUrl) return
-    const requestId = ++modelRequestId.current
-    setFetchingModels(true)
-    try {
-      const list = await fetchLlmModels(apiKey, provider, baseUrl)
-      if (requestId === modelRequestId.current) setModels(list)
-    } catch {
-      if (requestId === modelRequestId.current) setModels([])
-    } finally {
-      if (requestId === modelRequestId.current) setFetchingModels(false)
-    }
-  }, [])
+  const doFetchModels = useCallback(
+    async (manual = false) => {
+      if (manual && debounceRef.current) clearTimeout(debounceRef.current)
+      const requestId = ++modelRequestId.current
+      setFetchingModels(true)
+      setModelFeedback(null)
+      try {
+        const list = await fetchLlmModels(config.llm_api_key, selectedProvider, config.llm_base_url)
+        if (requestId !== modelRequestId.current) return
+        if (!list.length) return setModelFeedback('empty')
+        setModels(list)
+        if (manual) setOpenRequest((request) => request + 1)
+      } catch {
+        if (requestId === modelRequestId.current) setModelFeedback('error')
+      } finally {
+        if (requestId === modelRequestId.current) setFetchingModels(false)
+      }
+    },
+    [config.llm_api_key, config.llm_base_url, selectedProvider],
+  )
 
   // Auto-fetch when API key changes (debounced)
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    if ((requiresApiKey && !config.llm_api_key) || !config.llm_base_url) return
-    debounceRef.current = setTimeout(() => {
-      doFetchModels(config.llm_api_key, selectedProvider, config.llm_base_url)
-    }, 500)
+    if ((requiresApiKey && !config.llm_api_key.trim()) || !config.llm_base_url.trim()) return
+    debounceRef.current = setTimeout(() => doFetchModels(), 500)
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [config.llm_api_key, config.llm_base_url, doFetchModels, requiresApiKey, selectedProvider])
+  }, [config.llm_api_key, config.llm_base_url, doFetchModels, requiresApiKey])
 
   const handleTest = async () => {
     if (testPending.current) return
@@ -185,20 +195,21 @@ export function LlmSetupStep() {
 
       <Field label={t('onboarding.llm.modelLabel')}>
         <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <ModelInput
-              label={t('onboarding.llm.modelLabel')}
-              value={config.llm_model}
-              models={models}
-              onChange={(model) => updateConfig({ llm_model: model })}
-              placeholder={t('onboarding.llm.modelPlaceholder')}
-            />
-          </div>
+          <ModelInput
+            label={t('onboarding.llm.modelLabel')}
+            value={config.llm_model}
+            models={models}
+            openRequest={openRequest}
+            onChange={(model) => updateConfig({ llm_model: model })}
+            placeholder={t('onboarding.llm.modelPlaceholder')}
+          />
           <button
             type="button"
-            onClick={() => doFetchModels(config.llm_api_key, selectedProvider, config.llm_base_url)}
+            onClick={() => doFetchModels(true)}
             disabled={
-              fetchingModels || !config.llm_base_url || (requiresApiKey && !config.llm_api_key)
+              fetchingModels ||
+              !config.llm_base_url.trim() ||
+              (requiresApiKey && !config.llm_api_key.trim() && !localModels)
             }
             className="btn-outline grid h-10 w-10 shrink-0 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-40"
             title={t('onboarding.llm.fetchModelsTitle')}
@@ -206,10 +217,16 @@ export function LlmSetupStep() {
             <RefreshCw size={14} className={fetchingModels ? 'animate-spin' : ''} />
           </button>
         </div>
-        {models.length > 0 && (
-          <p className="text-[11px] text-text-tertiary mt-1">
-            {t('onboarding.llm.modelsAvailable', { count: models.length })}
+        {modelFeedback === 'error' ? (
+          <p role="alert" className="mt-1 text-[12px] text-error">
+            {t('settings.connectionFailed')}
           </p>
+        ) : (
+          (modelFeedback === 'empty' || models.length > 0) && (
+            <p role="status" className="mt-1 text-[11px] text-text-tertiary">
+              {t('settings.modelsAvailable', { count: modelFeedback ? 0 : models.length })}
+            </p>
+          )
         )}
       </Field>
 

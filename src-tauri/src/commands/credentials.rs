@@ -2,10 +2,197 @@ use crate::credentials::{
     CredentialSecretReader, CredentialSecretRemover, CredentialVault, SystemCredentialVault,
 };
 use crate::storage;
-use serde::Serialize;
+use crate::stt::config::CUSTOM_WHISPER_PROVIDER;
+use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Window};
 
 const CREDENTIALS_CHANGED_EVENT: &str = "credentials:changed";
+
+// API-key targets from src/lib/constants.ts. Cloud sessions and Apple Speech have no API key.
+const SETTINGS_KEY_TARGETS: &[(&str, &str)] = &[
+    ("stt", "deepgram"),
+    ("stt", "assemblyai"),
+    ("stt", "aliyun-qwen3-asr"),
+    ("stt", "volcengine-doubao"),
+    ("stt", "glm-asr"),
+    ("stt", "openai-whisper"),
+    ("stt", "groq-whisper"),
+    ("stt", "siliconflow"),
+    ("stt", CUSTOM_WHISPER_PROVIDER),
+    ("llm", "zhipu"),
+    ("llm", "deepseek"),
+    ("llm", "siliconflow"),
+    ("llm", "openai"),
+    ("llm", "gemini"),
+    ("llm", "moonshot"),
+    ("llm", "doubao"),
+    ("llm", "qwen"),
+    ("llm", "groq"),
+    ("llm", "claude"),
+    ("llm", "ollama"),
+    ("llm", "openrouter"),
+];
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SettingsSecrets {
+    entries: Vec<(String, String, String)>,
+    // Only local pre-write state can authorize deletion during rollback.
+    #[serde(skip)]
+    undo: Vec<(String, String, Option<String>)>,
+}
+
+impl SettingsSecrets {
+    pub(crate) fn capture(config: &storage::AppConfig) -> Result<Self, String> {
+        Self::capture_from(config, &SystemCredentialVault)
+    }
+
+    pub(crate) fn check_destinations(
+        &self,
+        previous: &storage::AppConfig,
+        incoming: &storage::AppConfig,
+    ) -> Result<(), String> {
+        self.check_destinations_in(previous, incoming, &SystemCredentialVault)
+    }
+
+    pub(crate) fn apply(&self) -> Result<Self, String> {
+        self.apply_to(&SystemCredentialVault)
+    }
+
+    pub(crate) fn rollback(self) -> Result<(), String> {
+        self.rollback_in(&SystemCredentialVault)
+    }
+
+    fn capture_from(
+        config: &storage::AppConfig,
+        vault: &impl CredentialSecretReader,
+    ) -> Result<Self, String> {
+        let mut secrets = Self::default();
+        for &(namespace, provider) in SETTINGS_KEY_TARGETS {
+            let stored = vault
+                .get_secret(namespace, provider)
+                .map_err(|_| "credentials")?;
+            let value = match stored {
+                Some(value) if !value.trim().is_empty() => value,
+                _ => match (namespace, provider) {
+                    ("stt", CUSTOM_WHISPER_PROVIDER) => config.stt_custom_api_key.clone(),
+                    ("stt", p) if p == config.stt_provider => config.stt_api_key.clone(),
+                    ("llm", p) if p == config.llm_provider => config.llm_api_key.clone(),
+                    _ => continue,
+                },
+            };
+            if !value.trim().is_empty() {
+                secrets
+                    .entries
+                    .push((namespace.into(), provider.into(), value));
+            }
+        }
+        secrets.validate().map_err(|_| "credentials")?;
+        Ok(secrets)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let mut seen = std::collections::HashSet::new();
+        for (namespace, provider, value) in &self.entries {
+            let target = (namespace.as_str(), provider.as_str());
+            if !SETTINGS_KEY_TARGETS.contains(&target)
+                || !seen.insert(target)
+                || value.len() > 16 * 1024
+                || value.trim().is_empty()
+                || value.chars().any(char::is_control)
+            {
+                return Err("invalid_file".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn check_destinations_in(
+        &self,
+        previous: &storage::AppConfig,
+        incoming: &storage::AppConfig,
+        vault: &impl CredentialSecretReader,
+    ) -> Result<(), String> {
+        self.validate()?;
+        let check = |namespace: &str, provider: &str| -> Result<(), String> {
+            if !SETTINGS_KEY_TARGETS.contains(&(namespace, provider)) {
+                return Err("invalid_file".into());
+            }
+            if self
+                .entries
+                .iter()
+                .any(|(ns, p, _)| ns == namespace && p == provider)
+            {
+                return Ok(());
+            }
+            match vault.get_secret(namespace, provider) {
+                Ok(None) => Ok(()),
+                Ok(Some(value)) if value.trim().is_empty() => Ok(()),
+                _ => Err("credentials".into()),
+            }
+        };
+        if incoming.llm_provider != "cloud"
+            && (previous.llm_provider != incoming.llm_provider
+                || previous.llm_base_url != incoming.llm_base_url)
+        {
+            check("llm", &incoming.llm_provider)?;
+        }
+        // The custom URL persists even when another STT provider is active.
+        if previous.stt_custom_base_url != incoming.stt_custom_base_url {
+            check("stt", CUSTOM_WHISPER_PROVIDER)?;
+        }
+        Ok(())
+    }
+
+    fn apply_to<V: CredentialVault + CredentialSecretReader + CredentialSecretRemover>(
+        &self,
+        vault: &V,
+    ) -> Result<Self, String> {
+        self.validate()?;
+        let mut changes = Vec::new();
+        for (namespace, provider, value) in &self.entries {
+            let old = vault
+                .get_secret(namespace, provider)
+                .map_err(|_| "credentials")?;
+            if old.as_deref() != Some(value.as_str()) {
+                changes.push((namespace, provider, value, old));
+            }
+        }
+
+        let mut previous = Self::default();
+        for (namespace, provider, value, old) in changes {
+            // A write may have succeeded even when read-back verification fails.
+            previous
+                .undo
+                .push((namespace.clone(), provider.clone(), old));
+            if store_credential_in_vault(namespace, provider, value, vault).is_err() {
+                previous.rollback_in(vault)?;
+                return Err("credentials".into());
+            }
+        }
+        Ok(previous)
+    }
+
+    fn rollback_in<V: CredentialVault + CredentialSecretReader + CredentialSecretRemover>(
+        self,
+        vault: &V,
+    ) -> Result<(), String> {
+        let mut result = Ok(());
+        for (namespace, provider, old) in self.undo.into_iter().rev() {
+            if matches!(vault.get_secret(&namespace, &provider), Ok(current) if current == old) {
+                continue;
+            }
+            let restored = match old {
+                Some(value) => store_credential_in_vault(&namespace, &provider, &value, vault),
+                None => clear_credential_from_vault(namespace, provider, vault),
+            };
+            if restored.is_err() {
+                result = Err("rollback".into());
+            }
+        }
+        result
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]

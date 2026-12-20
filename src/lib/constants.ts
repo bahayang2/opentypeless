@@ -190,6 +190,22 @@ export function llmProviderRequiresApiKey(provider: string): boolean {
   return provider.trim().toLowerCase() !== 'ollama'
 }
 
+export function canListLocalModels(provider: string, baseUrl: string): boolean {
+  if (provider !== 'openai') return false
+  try {
+    const url = new URL(baseUrl)
+    return (
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    )
+  } catch {
+    return false
+  }
+}
+
 export const LANGUAGES: { value: string; label?: string; labelKey?: string }[] = [
   { value: 'multi', labelKey: 'settings.autoDetect' },
   { value: 'zh', label: '中文' },

@@ -126,7 +126,9 @@ pub(crate) fn emit_config_commit<R: tauri::Runtime>(
     let _ = app.emit("config:commit", commit);
 }
 
-fn prepare_config_for_save(mut config: storage::AppConfig) -> Result<storage::AppConfig, String> {
+pub(crate) fn prepare_config_for_save(
+    mut config: storage::AppConfig,
+) -> Result<storage::AppConfig, String> {
     // Renderer settings are not a credential update channel. Migration is
     // reserved for reading old settings; explicit edits use set_credential.
     config.stt_api_key.clear();

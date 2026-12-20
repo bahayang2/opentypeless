@@ -612,6 +612,10 @@ export async function benchLlmConnection(
   return invoke('bench_llm_connection', { apiKey, provider, baseUrl, model })
 }
 
+export async function fetchSttModels(apiKey: string, baseUrl: string): Promise<string[]> {
+  return invoke('fetch_stt_models', { apiKey, baseUrl })
+}
+
 // LLM models
 export async function fetchLlmModels(
   apiKey: string,

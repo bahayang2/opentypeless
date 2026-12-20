@@ -19,6 +19,7 @@ import {
   type SttProviderDiagnostics,
 } from '../../lib/tauri'
 import { SettingsControlGroup, SettingsRow } from './shared/SettingsRow'
+import { CustomWhisperModelInput } from '../shared/CustomWhisperModelInput'
 import { Select } from '../shared/Select'
 import { ProviderLogo } from '../shared/ProviderLogo'
 import { useProviderCredential } from '../../hooks/useProviderCredential'
@@ -550,15 +551,12 @@ export function SttPane({ grouped = false }: { grouped?: boolean }) {
             title={t('settings.customSttModel')}
             description={t('modelsPage.sttModelDesc')}
           >
-            <input
-              aria-label={t('settings.customSttModel')}
-              value={config.stt_custom_model}
-              onChange={(e) => {
-                updateConfig({ stt_custom_model: e.target.value })
+            <CustomWhisperModelInput
+              apiKey={apiKeyDraft}
+              onChange={(model) => {
+                updateConfig({ stt_custom_model: model })
                 resetTest()
               }}
-              placeholder={t('settings.customSttModelPlaceholder')}
-              className="field-control"
             />
             {sttDiagnostics && (
               <p className="m-0 flex min-w-0 items-center gap-1.5 text-[11px] text-text-tertiary">

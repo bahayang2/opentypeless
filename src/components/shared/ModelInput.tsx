@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { isAnchorClipped } from '../../lib/anchorVisibility'
 import { useModalPopoverLayer } from './modalLayer'
 
@@ -10,11 +10,12 @@ interface Props {
   models: string[]
   onChange: (value: string) => void
   placeholder?: string
+  openRequest?: number
 }
 
-export function ModelInput({ label, value, models, onChange, placeholder }: Props) {
+export function ModelInput({ label, value, models, onChange, placeholder, openRequest = 0 }: Props) {
   const menuLayer = useModalPopoverLayer()
-  const [open, setOpen] = useState(false)
+  const [menu, setMenu] = useState<'all' | 'filtered' | null>(null)
   const [highlight, setHighlight] = useState<{ model: string | null; value: string } | null>(null)
   const [previousValue, setPreviousValue] = useState(value)
   if (previousValue !== value) {
@@ -27,11 +28,11 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
   const listId = useId()
   const query = value.trim().toLowerCase()
   const uniqueModels = [...new Set(models)]
-  const knownModel = uniqueModels.includes(value)
-  const candidates = uniqueModels.filter(
-    (model) => knownModel || model.toLowerCase().includes(query),
-  )
-  const visible = open && candidates.length > 0
+  const candidates =
+    menu === 'all' || uniqueModels.includes(value)
+      ? uniqueModels
+      : uniqueModels.filter((model) => model.toLowerCase().includes(query))
+  const visible = menu !== null && candidates.length > 0
   const highlightedIndex =
     highlight?.value === value && highlight.model !== null
       ? candidates.indexOf(highlight.model)
@@ -40,13 +41,24 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
     highlightedIndex >= 0 ? highlightedIndex : Math.max(0, candidates.indexOf(value))
   const setActiveModel = (model: string | null) => setHighlight({ model, value })
 
+  const showAll = () => {
+    inputRef.current?.focus()
+    setHighlight(null)
+    setMenu('all')
+  }
+  const previousRequest = useRef(openRequest)
+  useEffect(() => {
+    if (openRequest > previousRequest.current) showAll()
+    previousRequest.current = openRequest
+  }, [openRequest])
+
   useLayoutEffect(() => {
     if (!visible) return
     const place = () => {
       const bounds = inputRef.current?.getBoundingClientRect()
       if (!bounds) return
       if (inputRef.current && isAnchorClipped(inputRef.current)) {
-        setOpen(false)
+        setMenu(null)
         return
       }
       const below = window.innerHeight - bounds.bottom - 12
@@ -75,9 +87,12 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
     if (!visible) return
     const dismiss = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return
-      if (inputRef.current?.contains(event.target) || menuRef.current?.contains(event.target))
+      if (
+        inputRef.current?.parentElement?.contains(event.target) ||
+        menuRef.current?.contains(event.target)
+      )
         return
-      setOpen(false)
+      setMenu(null)
     }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
@@ -91,11 +106,11 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
   const choose = (model: string) => {
     if (model !== value) onChange(model)
     inputRef.current?.focus()
-    setOpen(false)
+    setMenu(null)
   }
 
   return (
-    <>
+    <div className="relative min-w-0 flex-1">
       <input
         ref={inputRef}
         role="combobox"
@@ -106,45 +121,61 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
         aria-activedescendant={visible ? `${listId}-${activeIndex}` : undefined}
         value={value}
         placeholder={placeholder}
-        className="field-control min-w-0 flex-1"
+        className={`field-control ${models.length ? 'field-control-with-action' : ''}`}
         onFocus={() => {
-          setActiveModel(candidates[Math.max(0, candidates.indexOf(value))] ?? null)
-          setOpen(true)
+          setHighlight(null)
+          setMenu('filtered')
         }}
-        onClick={() => {
-          if (!visible) setActiveModel(candidates[Math.max(0, candidates.indexOf(value))] ?? null)
-          setOpen(true)
-        }}
-        onBlur={() => setOpen(false)}
+        onClick={showAll}
+        onBlur={() => setMenu(null)}
         onChange={(event) => {
           onChange(event.target.value)
           setActiveModel(null)
-          setOpen(true)
+          setMenu('filtered')
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
-            if (candidates.length === 0) return
+            if (!models.length) return
             event.preventDefault()
+            if (!candidates.length) return showAll()
             const delta = event.key === 'ArrowDown' ? 1 : -1
             const nextIndex = visible
               ? (activeIndex + delta + candidates.length) % candidates.length
               : Math.max(0, candidates.indexOf(value))
             setActiveModel(candidates[nextIndex] ?? null)
-            setOpen(true)
+            if (!visible) setMenu('filtered')
           } else if (event.key === 'Enter' && visible) {
             event.preventDefault()
             choose(candidates[activeIndex])
           } else if (event.key === 'Escape' && visible) {
             event.preventDefault()
             event.stopPropagation()
-            setOpen(false)
+            setMenu(null)
           } else if (event.key === 'Tab') {
-            setOpen(false)
+            setMenu(null)
           }
         }}
       />
+      {models.length > 0 && (
+        <button
+          type="button"
+          tabIndex={-1}
+          title={label}
+          aria-haspopup="listbox"
+          aria-expanded={visible}
+          aria-controls={visible ? listId : undefined}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (visible && candidates.length === uniqueModels.length) setMenu(null)
+            else showAll()
+          }}
+          className="absolute inset-y-0 right-0 grid w-10 cursor-pointer place-items-center border-none bg-transparent text-text-secondary hover:text-text-primary"
+        >
+          <ChevronDown size={16} className={`transition-transform ${visible ? 'rotate-180' : ''}`} />
+        </button>
+      )}
       {visible &&
         createPortal(
           <ul
@@ -152,6 +183,7 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
             id={listId}
             role="listbox"
             aria-label={label}
+            onMouseDown={(event) => event.preventDefault()}
             data-select-menu=""
             className="surface-popover fixed z-[91] m-0 list-none overflow-y-auto p-1"
             style={{
@@ -168,7 +200,7 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={model === value}
-                onMouseDown={(event) => event.preventDefault()}
+                title={model}
                 onMouseEnter={() => setActiveModel(model)}
                 onClick={() => choose(model)}
                 className={`flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1.5 text-[14px] leading-5 ${
@@ -186,6 +218,6 @@ export function ModelInput({ label, value, models, onChange, placeholder }: Prop
           </ul>,
           document.body,
         )}
-    </>
+    </div>
   )
 }

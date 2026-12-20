@@ -205,10 +205,6 @@ pub async fn fetch_llm_models<R: tauri::Runtime>(
     if base_url.is_empty() {
         return Ok(vec![]);
     }
-    if !crate::llm::has_usable_provider_credentials(&provider, &api_key) {
-        return Ok(vec![]);
-    }
-
     // Validate base_url is a proper HTTP(S) URL
     let parsed = url::Url::parse(&base_url).map_err(|e| format!("Invalid base URL: {e}"))?;
     if parsed.scheme() != "https" && parsed.scheme() != "http" {
@@ -217,7 +213,46 @@ pub async fn fetch_llm_models<R: tauri::Runtime>(
 
     let url = crate::llm::protocol::models_endpoint(&provider, &base_url)?;
 
-    let resp = build_fetch_models_request(&client, &provider, &base_url, &api_key, &url)
+    let request = if crate::llm::has_usable_provider_credentials(&provider, &api_key) {
+        build_fetch_models_request(&client, &provider, &base_url, &api_key, &url)
+    } else if provider == "openai"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+    {
+        client.get(url)
+    } else {
+        return Ok(vec![]);
+    };
+    let mut models = fetch_models(request).await?;
+    // Some OpenAI-compatible catalogs mix transcription and chat models.
+    models.retain(|id| {
+        let name = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
+        !name
+            .split(['-', '_', '.', ':'])
+            .any(|part| part == "whisper")
+    });
+    Ok(models)
+}
+
+#[tauri::command]
+pub async fn fetch_stt_models<R: tauri::Runtime>(
+    window: tauri::Window<R>,
+    api_key: String,
+    base_url: String,
+    client: tauri::State<'_, reqwest::Client>,
+) -> Result<Vec<String>, String> {
+    ensure_model_configuration_window(window.label())?;
+    let url = crate::stt::config::custom_whisper_models_endpoint(&base_url)?;
+    let mut request = client
+        .get(url)
+        .header("X-OpenTypeless-Task", "transcription");
+    if !api_key.trim().is_empty() {
+        request = request.header("Authorization", format!("Bearer {}", api_key.trim()));
+    }
+    fetch_models(request).await
+}
+
+async fn fetch_models(request: reqwest::RequestBuilder) -> Result<Vec<String>, String> {
+    let resp = request
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await
@@ -275,6 +310,7 @@ async fn models_from_response(response: reqwest::Response) -> Result<Vec<String>
         return Err("Invalid model list response".to_string());
     }
     models.sort();
+    models.dedup();
     Ok(models)
 }
 

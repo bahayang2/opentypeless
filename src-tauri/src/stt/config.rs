@@ -51,6 +51,14 @@ pub fn get_whisper_config(provider: &str) -> Option<SttProviderConfig> {
 }
 
 pub fn normalize_custom_whisper_endpoint(base_url: &str) -> Result<String, String> {
+    custom_whisper_url(base_url, "/audio/transcriptions")
+}
+
+pub fn custom_whisper_models_endpoint(base_url: &str) -> Result<String, String> {
+    custom_whisper_url(base_url, "/models")
+}
+
+fn custom_whisper_url(base_url: &str, suffix: &str) -> Result<String, String> {
     let trimmed = base_url.trim();
     if trimmed.is_empty() {
         return Err("Base URL is required for Local / Custom Whisper".to_string());
@@ -68,12 +76,9 @@ pub fn normalize_custom_whisper_endpoint(base_url: &str) -> Result<String, Strin
         return Err("Base URL must not include a fragment".to_string());
     }
 
-    let normalized_path = parsed.path().trim_end_matches('/').to_string();
-    if normalized_path.ends_with("/audio/transcriptions") {
-        parsed.set_path(&normalized_path);
-    } else {
-        parsed.set_path(&format!("{normalized_path}/audio/transcriptions"));
-    }
+    let path = parsed.path().trim_end_matches('/');
+    let root = path.strip_suffix("/audio/transcriptions").unwrap_or(path);
+    parsed.set_path(&format!("{root}{suffix}"));
 
     Ok(parsed.to_string())
 }

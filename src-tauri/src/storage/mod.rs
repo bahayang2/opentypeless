@@ -4600,6 +4600,59 @@ impl Drop for AutomaticDictionaryBusyBudget<'_> {
 }
 
 impl DictionaryStore {
+    /// Keep destination-only entries and stable local IDs, even on repeated imports.
+    pub(crate) fn merge_settings_dictionary(
+        &self,
+        words: Vec<PreparedDictionaryRow>,
+        rules: Vec<(String, String, bool)>,
+    ) -> Result<()> {
+        use std::collections::HashMap;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| anyhow::anyhow!("dictionary busy"))?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let existing = tx
+            .prepare("SELECT id, word FROM dictionary")?
+            .query_map([], |row| {
+                Ok((
+                    normalized_dictionary_identity(&row.get::<_, String>(1)?),
+                    row.get::<_, i64>(0)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        for (word, pronunciation, auto) in words {
+            let id = existing.get(&normalized_dictionary_identity(&word));
+            tx.execute(
+                "INSERT INTO dictionary (id, word, pronunciation, auto) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET word=excluded.word, pronunciation=excluded.pronunciation, auto=excluded.auto",
+                rusqlite::params![id, word, pronunciation, auto],
+            )?;
+        }
+        let existing = tx
+            .prepare("SELECT id, pattern, replacement FROM correction_rules")?
+            .query_map([], |row| {
+                Ok((
+                    normalized_correction_identity(
+                        &row.get::<_, String>(1)?,
+                        &row.get::<_, String>(2)?,
+                    ),
+                    row.get::<_, i64>(0)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        for (pattern, replacement, enabled) in rules {
+            let id = existing.get(&normalized_correction_identity(&pattern, &replacement));
+            tx.execute(
+                "INSERT INTO correction_rules (id, pattern, replacement, enabled) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET pattern=excluded.pattern, replacement=excluded.replacement, enabled=excluded.enabled",
+                rusqlite::params![id, pattern, replacement, enabled],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn new(db_path: PathBuf) -> Result<Self> {
         let conn = Connection::open(&db_path)?;
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;

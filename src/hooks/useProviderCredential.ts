@@ -3,6 +3,14 @@ import { readCredential, setCredential } from '../lib/tauri'
 import { providerErrorMessage } from '../lib/providerErrorMessage'
 
 const credentialQueues = new Map<string, Promise<void>>()
+const activeSaves = new Set<() => Promise<void>>()
+const failedSaves = new Set<string>()
+
+export async function flushCredentialSaves() {
+  // Settings can open over a mounted model page or just after it queued its final write.
+  await Promise.all([...Array.from(activeSaves, (save) => save()), ...credentialQueues.values()])
+  return failedSaves.size === 0
+}
 
 function queueCredentialOperation<Result>(
   namespace: 'stt' | 'llm',
@@ -49,12 +57,15 @@ export function useProviderCredential(
     if (!draft.dirty) return draft.writes
     const secret = draft.value
     const version = draft.version
+    const key = `${draft.namespace}:${draft.provider}`
     draft.dirty = false
     draft.writes = queueCredentialOperation(draft.namespace, draft.provider, async () => {
       try {
         await setCredential(draft.namespace, draft.provider, secret)
+        failedSaves.delete(key)
         if (draft.active && version === draft.version) setError(null)
       } catch (caught) {
+        failedSaves.add(key)
         if (version === draft.version) draft.dirty = true
         if (draft.active && version === draft.version) {
           setError(
@@ -85,6 +96,8 @@ export function useProviderCredential(
       writes: Promise.resolve(),
     }
     current.current = draft
+    const flushDraft = () => save(draft)
+    activeSaves.add(flushDraft)
     queueCredentialOperation(namespace, provider, () =>
       draft.active ? readCredential(namespace, provider) : Promise.resolve(null),
     )
@@ -100,6 +113,7 @@ export function useProviderCredential(
         console.error('[credentials] failed to read provider credential')
       })
     return () => {
+      activeSaves.delete(flushDraft)
       draft.active = false
       void save(draft)
     }

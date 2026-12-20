@@ -22,6 +22,7 @@ import { SettingsNotice, SettingsRow, SettingsSection } from './shared/SettingsR
 import { Toggle } from './shared/Toggle'
 import { ShortcutKeycapInput } from './ShortcutKeycapInput'
 import { MicrophoneSelect } from './MicrophoneSelect'
+import { SettingsTransferButton } from './SettingsTransferButton'
 import { queueShortcutCaptureSave } from '../../hooks/useHotkeyCapture'
 import { enqueueConfigSave } from './shared/useAutoSaveConfig'
 
@@ -275,6 +276,16 @@ export function GeneralPane() {
             </div>
           </SettingsRow>
         )}
+        <SettingsRow
+          title={t('settingsTransfer.title')}
+          description={t('settingsTransfer.scope')}
+          stacked
+        >
+          <div className="flex flex-wrap gap-2">
+            <SettingsTransferButton mode="export" />
+            <SettingsTransferButton mode="import" />
+          </div>
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection icon={SlidersHorizontal} title={t('generalPane.input')}>

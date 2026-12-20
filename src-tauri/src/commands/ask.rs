@@ -4,6 +4,7 @@ use crate::credentials::{
     resolve_llm_config_secret, resolve_stt_config_secret, SystemCredentialVault,
 };
 use crate::error::{emit_owned_cloud_session_invalid, managed_cloud_error, AppError};
+use crate::llm::reasoning::ask_model;
 use crate::pipeline::PipelineState;
 use crate::storage;
 use crate::stt::{self, SttConfig, TranscriptEvent};
@@ -1058,7 +1059,7 @@ fn build_byok_ask_body_for_config(
     let mut body = crate::llm::protocol::build_chat_body(
         &config.llm_provider,
         &config.llm_base_url,
-        &config.llm_model,
+        ask_model(config),
         ask_messages_from_sanitized(
             &question,
             selected_text.as_ref(),
@@ -1069,18 +1070,11 @@ fn build_byok_ask_body_for_config(
         false,
     );
 
-    if config.llm_model.starts_with("glm-") {
-        if let Some(obj) = body.as_object_mut() {
-            obj.insert(
-                "thinking".to_string(),
-                json!({
-                    "type": "enabled"
-                }),
-            );
-            obj.insert("temperature".to_string(), json!(1.0));
-            obj.insert("top_p".to_string(), json!(0.95));
-        }
-    }
+    crate::llm::protocol::apply_model_settings(
+        &mut body,
+        &config.llm_provider,
+        &config.ask_reasoning_effort,
+    );
 
     Ok(body)
 }
@@ -1189,7 +1183,7 @@ fn should_use_byok(config: &storage::AppConfig, llm_api_key: &str) -> bool {
     if config.llm_provider == "cloud" {
         return false;
     }
-    if config.llm_base_url.trim().is_empty() || config.llm_model.trim().is_empty() {
+    if config.llm_base_url.trim().is_empty() || ask_model(config).is_empty() {
         return false;
     }
     crate::llm::has_usable_provider_credentials(&config.llm_provider, llm_api_key)
@@ -1512,7 +1506,7 @@ async fn ask_via_byok(
         .timeout(crate::llm::protocol::request_timeout(
             &config.llm_provider,
             &config.llm_base_url,
-            &config.llm_model,
+            ask_model(config),
         ));
     let request = crate::llm::protocol::apply_auth_headers(
         request,
@@ -2438,7 +2432,7 @@ pub(crate) async fn stop_owned_ask_dictation(
         let recognized = session.transcript.lock()
             .unwrap_or_else(|error| error.into_inner()).clone();
         let question = validate_recognized_ask_question(&recognized, capture_status.heard_audio())?;
-        let config = session.config.clone();
+        let mut config = session.config.clone();
         if let Some(expected) = session.cloud_session.as_ref() {
             ensure_ask_cloud_session_current(expected, &token_store.snapshot())?;
         }
@@ -2499,6 +2493,7 @@ pub(crate) async fn stop_owned_ask_dictation(
         }
 
         if voice_intent.kind == VoiceIntentKind::DraftInsert {
+            crate::llm::reasoning::use_ask_model_for_polish(&mut config);
             let draft = app
                 .state::<crate::pipeline::PipelineHandle>()
                 .run_ask_draft(

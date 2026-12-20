@@ -24,6 +24,7 @@ import { ModelInput } from '../shared/ModelInput'
 import { useProviderCredential } from '../../hooks/useProviderCredential'
 import { credentialErrorDetails } from '../../lib/credentialErrorDetails'
 import { providerErrorMessage } from '../../lib/providerErrorMessage'
+import reasoningLevels from '../../lib/reasoningLevels.json'
 import { Toggle } from './shared/Toggle'
 import { TranslationTargets } from './TranslationTargets'
 import { LanguageVariants } from './LanguageVariants'
@@ -42,6 +43,37 @@ import { AppLogo } from '../AppLogo'
 import { ContextAdaptationApps } from './ContextAdaptationApps'
 import { AppStyleMappingDialog } from './AppStyleMappingDialog'
 import { ManageAppMappingsDialog } from './ManageAppMappingsDialog'
+
+const levelsByModel = new Map(Object.entries(reasoningLevels))
+
+function ReasoningRow({
+  title,
+  model,
+  value,
+  onChange,
+}: {
+  title: string
+  model: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const levels = levelsByModel.get(model.trim()) ?? []
+  return (
+    <SettingsRow title={title}>
+      <Select
+        aria-label={title}
+        disabled={!levels.length}
+        value={levels.includes(value) ? value : 'auto'}
+        options={['auto', ...levels].map((level) => ({
+          value: level,
+          label: t(`modelsPage.reasoning.${level}`),
+        }))}
+        onChange={onChange}
+      />
+    </SettingsRow>
+  )
+}
 
 function ModelGroup({
   enabled,
@@ -562,6 +594,35 @@ export function LlmPane({
                 )
               )}
             </SettingsRow>
+          )}
+
+          {config.llm_provider === 'openai' && (
+            <>
+              <ReasoningRow
+                title={t('modelsPage.polishReasoning')}
+                model={config.llm_model}
+                value={config.llm_reasoning_effort}
+                onChange={(llm_reasoning_effort) => updateConfig({ llm_reasoning_effort })}
+              />
+              <SettingsRow
+                title={t('modelsPage.askModel')}
+                description={t('modelsPage.askModelDesc')}
+              >
+                <ModelInput
+                  label={t('modelsPage.askModel')}
+                  value={config.ask_model}
+                  models={models}
+                  placeholder={config.llm_model}
+                  onChange={(ask_model) => updateConfig({ ask_model })}
+                />
+              </SettingsRow>
+              <ReasoningRow
+                title={t('modelsPage.askReasoning')}
+                model={config.ask_model.trim() || config.llm_model}
+                value={config.ask_reasoning_effort}
+                onChange={(ask_reasoning_effort) => updateConfig({ ask_reasoning_effort })}
+              />
+            </>
           )}
 
           {!isCloud &&

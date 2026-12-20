@@ -4,7 +4,7 @@ use crate::credentials::{
 use crate::storage;
 use crate::stt::config::CUSTOM_WHISPER_PROVIDER;
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Window};
+use tauri::{Emitter, Manager, Window};
 
 const CREDENTIALS_CHANGED_EVENT: &str = "credentials:changed";
 
@@ -264,11 +264,13 @@ pub fn set_credential<R: tauri::Runtime>(
     ensure_main_window(&window)?;
     let (namespace, provider) = validate_credential_target(namespace, provider)?;
     let vault = SystemCredentialVault;
+    let llm = namespace == "llm";
     if value.trim().is_empty() {
         clear_credential_from_vault(namespace, provider, &vault)?;
     } else {
         store_credential_in_vault(&namespace, &provider, &value, &vault)?;
     }
+    clear_context_if_llm(&window, llm);
     let _ = window.emit(CREDENTIALS_CHANGED_EVENT, ());
     Ok(())
 }
@@ -280,9 +282,19 @@ pub fn clear_credential<R: tauri::Runtime>(
     provider: String,
 ) -> Result<(), String> {
     ensure_main_window(&window)?;
+    let llm = namespace.trim() == "llm";
     clear_credential_from_vault(namespace, provider, &SystemCredentialVault)?;
+    clear_context_if_llm(&window, llm);
     let _ = window.emit(CREDENTIALS_CHANGED_EVENT, ());
     Ok(())
+}
+
+fn clear_context_if_llm<R: tauri::Runtime>(window: &Window<R>, llm: bool) {
+    if llm {
+        if let Some(memory) = window.try_state::<crate::dictation_context::DictationContext>() {
+            memory.clear();
+        }
+    }
 }
 
 fn read_credential_from_vault<V: CredentialSecretReader>(

@@ -178,7 +178,7 @@ impl LlmProvider for CloudLlmProvider {
             .as_ref()
             .is_some_and(|s| !s.trim().is_empty());
 
-        let system_prompt = req.system_prompt();
+        let system_prompt = req.cloud_system_prompt();
 
         let mut messages = vec![serde_json::json!({ "role": "system", "content": system_prompt })];
         if has_selected_text {

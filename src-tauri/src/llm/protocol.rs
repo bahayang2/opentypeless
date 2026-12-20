@@ -234,6 +234,18 @@ pub fn build_chat_body(
     }
 }
 
+pub(crate) fn apply_model_settings(body: &mut Value, provider: &str, effort: &str) {
+    let model = body["model"].as_str().unwrap_or_default();
+    if let Some(level) = super::reasoning::sanitized_effort(provider, model, effort) {
+        body["reasoning_effort"] = json!(level);
+    } else if model.starts_with("glm-") {
+        // GLM may return only reasoning_content unless thinking is explicitly enabled.
+        body["thinking"] = json!({"type": "enabled"});
+        body["temperature"] = json!(1.0);
+        body["top_p"] = json!(0.95);
+    }
+}
+
 pub fn apply_auth_headers(
     request: RequestBuilder,
     provider: &str,

@@ -1,10 +1,10 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { invoke } from '@tauri-apps/api/core'
 import { Globe, Keyboard, MessageCircle, Mic, Monitor, SlidersHorizontal } from 'lucide-react'
 import i18n from '../../i18n'
 import { isMacPlatform, useAppStore } from '../../stores/appStore'
-import type { HotkeyMode, InsertionStrategy, Theme } from '../../stores/appStore'
+import type { AppConfig, HotkeyMode, InsertionStrategy, Theme } from '../../stores/appStore'
 import { useVoiceShortcuts, type VoiceShortcutRole } from '../../hooks/useVoiceShortcuts'
 import {
   getPlatformCapabilities,
@@ -17,6 +17,7 @@ import { UI_LANGUAGES } from '../../lib/constants'
 import { usesFnHotkey } from '../../lib/accessibility'
 import { MacFnKeyboardSetup } from '../shared/MacFnKeyboardSetup'
 import { Select } from '../shared/Select'
+import { toast } from '../toast-service'
 import { SegmentedControl } from './shared/SegmentedControl'
 import { SettingsNotice, SettingsRow, SettingsSection } from './shared/SettingsRow'
 import { Toggle } from './shared/Toggle'
@@ -24,9 +25,17 @@ import { ShortcutKeycapInput } from './ShortcutKeycapInput'
 import { MicrophoneSelect } from './MicrophoneSelect'
 import { SettingsTransferButton } from './SettingsTransferButton'
 import { queueShortcutCaptureSave } from '../../hooks/useHotkeyCapture'
-import { enqueueConfigSave } from './shared/useAutoSaveConfig'
+import { enqueueConfigMutation, enqueueConfigSave } from './shared/useAutoSaveConfig'
 
 const MAC_ACCESSIBILITY_HOTKEY_ERROR = 'Accessibility permission may be denied'
+
+function canUseLlmContext(config: AppConfig) {
+  return (
+    config.polish_enabled &&
+    config.llm_provider !== 'cloud' &&
+    config.insertion_strategy !== 'clipboardCopyOnly'
+  )
+}
 
 export function GeneralPane() {
   const config = useAppStore((s) => s.config)
@@ -38,6 +47,10 @@ export function GeneralPane() {
   const accessibilityTrusted = useAppStore((s) => s.accessibilityTrusted)
   const { t } = useTranslation()
   const isMac = isMacPlatform()
+  const contextDescriptionId = useId()
+  const developerModeDescriptionId = useId()
+  const [savingContext, setSavingContext] = useState(false)
+  const [clearingContext, setClearingContext] = useState(false)
   const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus | null>(null)
   const accessibilityRecoveryAttemptedRef = useRef(false)
 
@@ -96,6 +109,29 @@ export function GeneralPane() {
       console.error('Failed to start Ask flow:', err)
     })
   }, [])
+
+  async function changeLlmContext(enabled: boolean) {
+    setSavingContext(true)
+    try {
+      await enqueueConfigMutation((current) =>
+        enabled && !canUseLlmContext(current) ? null : { llm_context_enabled: enabled },
+      )
+    } finally {
+      setSavingContext(false)
+    }
+  }
+
+  async function clearLlmContext() {
+    setClearingContext(true)
+    try {
+      await invoke<void>('clear_llm_context')
+      toast(t('generalPane.llmContextCleared'), 'success')
+    } catch {
+      toast(t('generalPane.llmContextClearFailed'), 'error')
+    } finally {
+      setClearingContext(false)
+    }
+  }
 
   const hotkeyStatusMessage = hotkeyStatus?.conflict
     ? t('settings.hotkeyConflict')
@@ -336,6 +372,59 @@ export function GeneralPane() {
               <SettingsNotice>{t('settings.waylandClipboardCopyOnly')}</SettingsNotice>
             )}
         </SettingsRow>
+        {config.llm_provider !== 'cloud' && (
+          <SettingsRow
+            title={t('generalPane.developerMode')}
+            description={
+              <span id={developerModeDescriptionId}>{t('generalPane.developerModeDesc')}</span>
+            }
+          >
+            <div className="flex justify-end">
+              <Toggle
+                ariaLabel={t('generalPane.developerMode')}
+                ariaDescribedBy={developerModeDescriptionId}
+                checked={config.developer_mode}
+                onChange={(developer_mode) => updateConfig({ developer_mode })}
+              />
+            </div>
+          </SettingsRow>
+        )}
+        {platformCapabilities?.os === 'windows' && (
+          <SettingsRow
+            title={t('generalPane.llmContext')}
+            description={
+              <span id={contextDescriptionId}>
+                {t('generalPane.llmContextDesc')}
+                {config.insertion_strategy === 'clipboardCopyOnly' && (
+                  <span className="mt-1 block text-text-secondary">
+                    {t('generalPane.llmContextCopyOnly')}
+                  </span>
+                )}
+              </span>
+            }
+            stacked
+          >
+            <div className="flex flex-wrap items-center justify-end gap-4">
+              <button
+                type="button"
+                disabled={clearingContext}
+                onClick={clearLlmContext}
+                className="btn-outline h-9 cursor-pointer px-3 text-[13px]"
+              >
+                {t('generalPane.clearLlmContext')}
+              </button>
+              <Toggle
+                ariaLabel={t('generalPane.llmContext')}
+                ariaDescribedBy={contextDescriptionId}
+                checked={config.llm_context_enabled}
+                disabled={
+                  savingContext || (!config.llm_context_enabled && !canUseLlmContext(config))
+                }
+                onChange={changeLlmContext}
+              />
+            </div>
+          </SettingsRow>
+        )}
         <SettingsRow
           title={t('generalPane.hideCapsule')}
           description={t('generalPane.hideCapsuleDesc')}

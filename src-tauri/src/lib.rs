@@ -5,6 +5,7 @@ pub mod audio;
 pub mod cloud_request;
 pub mod commands;
 pub mod credentials;
+mod dictation_context;
 pub mod dictionary_io;
 pub mod edit_learning;
 pub mod error;
@@ -2080,6 +2081,7 @@ pub fn run() {
             app.manage(practice_shortcut::PracticeShortcutLease::default());
             app.manage(edit_learning::EditLearningState::default());
             app.manage(app_mapping_store);
+            app.manage(dictation_context::DictationContext::default());
             app.manage(shared_client);
             app.manage(context_detector);
             app.manage(pipeline_handle);
@@ -2380,6 +2382,7 @@ pub fn run() {
             commands::misc::request_browser_access,
             commands::config::get_config,
             commands::config::get_config_commit,
+            commands::config::clear_llm_context,
             commands::config::update_config,
             commands::config::update_scene_configuration,
             commands::llm::fetch_stt_models,

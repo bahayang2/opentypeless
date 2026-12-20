@@ -59,6 +59,9 @@ fn practice_configuration(
         config.polish_custom_prompt.clear();
         config.polish_style = "minimal".into();
     }
+    if options.mode == PracticeMode::Ask {
+        crate::llm::reasoning::use_ask_model_for_polish(&mut config);
+    }
     if options.mode == PracticeMode::Translate || options.ask_action == PracticeAskAction::Translate
     {
         let target = options
@@ -501,6 +504,8 @@ fn polish_request(
     session: &str,
 ) -> crate::llm::PolishRequest {
     crate::llm::PolishRequest {
+        dictation_context: Vec::new(),
+        developer_mode: false,
         preferred_language: config.ui_language.clone(),
         personal_style_prompt: config.personalization.prompt(),
         language_variants: config.language_variants.clone(),
@@ -850,6 +855,7 @@ async fn run(
             provider: config.llm_provider.clone(),
             api_key: llm_key,
             model: config.llm_model.clone(),
+            reasoning_effort: config.llm_reasoning_effort.clone(),
             base_url: config.llm_base_url.clone(),
             max_tokens: 4096,
             temperature: 0.3,

@@ -222,7 +222,12 @@ export interface AppConfig {
   llm_provider: LlmProvider
   llm_api_key: string
   llm_model: string
+  llm_reasoning_effort: string
+  ask_model: string
+  ask_reasoning_effort: string
+  developer_mode: boolean
   llm_base_url: string
+  llm_context_enabled: boolean
   polish_enabled: boolean
   context_adaptation_enabled: boolean
   personalization: {
@@ -860,7 +865,12 @@ const defaultConfig: AppConfig = {
   llm_provider: 'openrouter',
   llm_api_key: '',
   llm_model: 'google/gemini-2.5-flash',
+  llm_reasoning_effort: 'auto',
+  ask_model: '',
+  ask_reasoning_effort: 'auto',
+  developer_mode: false,
   llm_base_url: 'https://openrouter.ai/api/v1',
+  llm_context_enabled: false,
   polish_enabled: true,
   context_adaptation_enabled: true,
   personalization: {
@@ -1042,6 +1052,21 @@ export const useAppStore = create<AppState>((set) => ({
   updateConfig: (partial) =>
     set((state) => {
       const config = syncHotkeyConfig(state.config, partial)
+      const previous = state.config
+      const serviceChanged =
+        config.llm_provider !== previous.llm_provider ||
+        config.llm_base_url !== previous.llm_base_url
+      if (serviceChanged && partial.ask_model === undefined) config.ask_model = ''
+      if (serviceChanged || config.llm_model !== previous.llm_model) {
+        config.llm_reasoning_effort = partial.llm_reasoning_effort ?? 'auto'
+      }
+      if (
+        serviceChanged ||
+        (config.ask_model.trim() || config.llm_model) !==
+          (previous.ask_model.trim() || previous.llm_model)
+      ) {
+        config.ask_reasoning_effort = partial.ask_reasoning_effort ?? 'auto'
+      }
       return { config, ...modelStateForConfigChange(state.config, config) }
     }),
   applyPersistedConfigPatch: (patch) =>

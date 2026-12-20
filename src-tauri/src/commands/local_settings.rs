@@ -29,7 +29,22 @@ fn portable_config(mut config: AppConfig) -> Result<Value, String> {
     serde_json::to_value(config).map_err(|_| "invalid_file".into())
 }
 
-fn read_config(value: Value, mappings: &Value) -> Result<AppConfig, String> {
+fn read_config(mut value: Value, mappings: &Value) -> Result<AppConfig, String> {
+    // Older encrypted exports lack optional settings introduced after local.4.
+    if let Some(fields) = value.as_object_mut() {
+        fields
+            .entry("llm_context_enabled")
+            .or_insert(Value::Bool(false));
+        fields.entry("developer_mode").or_insert(Value::Bool(false));
+        fields
+            .entry("ask_model")
+            .or_insert_with(|| Value::String(String::new()));
+        for key in ["llm_reasoning_effort", "ask_reasoning_effort"] {
+            fields
+                .entry(key)
+                .or_insert_with(|| Value::String("auto".into()));
+        }
+    }
     // AppConfig has serde defaults for legacy installs. A partial backup must
     // not silently reset the destination to those defaults.
     let incoming: AppConfig = serde_json::from_value(value.clone()).map_err(|_| "invalid_file")?;
@@ -156,6 +171,8 @@ fn restore(app: &AppHandle, snapshot: PortableSettings) -> Result<(), String> {
     let mut mappings_changed = false;
     let mut config_changed = false;
     let old_keys = snapshot.credentials.apply()?;
+    app.state::<crate::dictation_context::DictationContext>()
+        .clear();
     // SQLite commits last; everything before it has an in-memory undo copy.
     let result = (|| {
         if old_text != snapshot.prompts {

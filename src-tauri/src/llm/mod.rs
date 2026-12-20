@@ -5,6 +5,7 @@ pub mod openai;
 mod polish_locale;
 pub mod prompt;
 pub mod protocol;
+pub(crate) mod reasoning;
 mod sse;
 
 use async_trait::async_trait;
@@ -18,6 +19,8 @@ pub struct LlmConfig {
     pub provider: String,
     pub api_key: String,
     pub model: String,
+    #[serde(default)]
+    pub reasoning_effort: String,
     pub base_url: String,
     pub max_tokens: u32,
     pub temperature: f64,
@@ -29,6 +32,7 @@ impl Default for LlmConfig {
             provider: "zhipu".to_string(),
             api_key: String::new(),
             model: "glm-4.7".to_string(),
+            reasoning_effort: "auto".into(),
             base_url: "https://open.bigmodel.cn/api/paas/v4".to_string(),
             max_tokens: 4096,
             temperature: 0.3,
@@ -36,13 +40,17 @@ impl Default for LlmConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PolishRequest {
     #[serde(default)]
     pub preferred_language: String,
     #[serde(default)]
     pub language_variants: std::collections::BTreeMap<String, String>,
     pub raw_text: String,
+    #[serde(skip)]
+    pub dictation_context: Vec<String>,
+    #[serde(skip)]
+    pub developer_mode: bool,
     pub context: ContextProfileSummary,
     pub dictionary: Vec<String>,
     pub correction_rules: Vec<CorrectionRule>,
@@ -74,6 +82,14 @@ impl PolishRequest {
     }
 
     pub(super) fn system_prompt(&self) -> String {
+        self.build_system_prompt(self.developer_mode)
+    }
+
+    pub(super) fn cloud_system_prompt(&self) -> String {
+        self.build_system_prompt(false)
+    }
+
+    fn build_system_prompt(&self, developer_mode: bool) -> String {
         let mut prompt = prompt::build_preferred_polish_prompt(
             prompt::ContextPromptOptions {
                 context: &self.context,
@@ -93,6 +109,7 @@ impl PolishRequest {
                 voice_intent: Some(&self.voice_intent),
             },
             &self.preferred_language,
+            developer_mode,
         );
         self.apply_language_variants(&mut prompt);
         prompt

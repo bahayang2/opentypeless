@@ -871,6 +871,25 @@ fn validate_edit_start(config: &storage::AppConfig, options: PipelineStartOption
 struct LearningOwner {
     session_epoch: String,
     generation: Option<u64>,
+    dictation_turn: Option<crate::dictation_context::Turn>,
+}
+
+fn context_enabled(config: &storage::AppConfig) -> bool {
+    config.llm_context_enabled
+        && config.polish_enabled
+        && config.llm_provider != "cloud"
+        && !config.translate_enabled
+        && config.insertion_strategy != "clipboardCopyOnly"
+}
+
+fn ordinary_dictation(
+    mode: crate::voice_intent::VoiceMode,
+    kind: crate::voice_intent::VoiceIntentKind,
+    selection: Option<&str>,
+) -> bool {
+    mode == crate::voice_intent::VoiceMode::Dictate
+        && kind == crate::voice_intent::VoiceIntentKind::DictateInsert
+        && selection.is_none()
 }
 
 #[derive(Clone)]
@@ -919,6 +938,7 @@ fn ask_draft_cloud_session_is_current(
 }
 
 struct PolishTextInput<'a> {
+    dictation_turn: Option<&'a crate::dictation_context::Turn>,
     operation: &'a VoiceOperationToken,
     raw_text: &'a str,
     voice_mode: crate::voice_intent::VoiceMode,
@@ -1863,6 +1883,7 @@ impl PipelineHandle {
         let voice_intent = route_pipeline_voice_intent(voice_mode, &raw_text, None, &config);
         let outcome = self
             .polish_text(PolishTextInput {
+                dictation_turn: None,
                 operation: &operation,
                 raw_text: &raw_text,
                 voice_mode,
@@ -2221,12 +2242,20 @@ impl PipelineHandle {
             .snapshot()
             .session_epoch;
         let learning_generation = crate::edit_learning::current_generation(&self.app_handle);
+        let dictation_turn = if context_enabled(&config_data) && !options.edit_selection {
+            self.app_handle
+                .state::<crate::dictation_context::DictationContext>()
+                .begin(&config_data, &learning_epoch)
+        } else {
+            None
+        };
         *self
             .preloaded_learning_owner
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(LearningOwner {
             session_epoch: learning_epoch,
             generation: learning_generation,
+            dictation_turn,
         });
         self.clear_retry_audio();
         crate::audio::preview::stop_for_voice_operation(&self.app_handle);
@@ -3469,6 +3498,12 @@ impl PipelineHandle {
         }
 
         // ── Phase 2: LLM polish + output ───────────────────────────────
+        let dictation_turn = learning_owner
+            .as_ref()
+            .and_then(|owner| owner.dictation_turn.as_ref())
+            .filter(|_| {
+                ordinary_dictation(voice_mode, voice_intent.kind, selected_text.as_deref())
+            });
         let polish_outcome = if selection_error.is_some()
             || edit_route_rejected
             || edit_selection && !selected_text_has_content(selected_text.as_deref())
@@ -3514,6 +3549,7 @@ impl PipelineHandle {
             }
         } else {
             self.polish_text(PolishTextInput {
+                dictation_turn,
                 operation: &operation,
                 raw_text: &raw_text,
                 voice_mode,
@@ -3701,6 +3737,7 @@ impl PipelineHandle {
     /// Returns (final_text, llm_elapsed_duration).
     async fn polish_text(&self, input: PolishTextInput<'_>) -> PolishTextOutcome {
         let PolishTextInput {
+            dictation_turn,
             operation,
             raw_text,
             voice_mode,
@@ -3839,6 +3876,7 @@ impl PipelineHandle {
             provider: config.llm_provider.clone(),
             api_key: llm_api_key,
             model: config.llm_model.clone(),
+            reasoning_effort: config.llm_reasoning_effort.clone(),
             base_url: config.llm_base_url.clone(),
             max_tokens: 4096,
             temperature: 0.3,
@@ -3907,6 +3945,16 @@ impl PipelineHandle {
             polish_context.override_id = None;
         }
         let req = PolishRequest {
+            developer_mode: config.developer_mode
+                && config.llm_provider != "cloud"
+                && !config.translate_enabled
+                && ordinary_dictation(voice_mode, voice_intent.kind, selected_text.as_deref()),
+            dictation_context: dictation_turn.map_or_else(Vec::new, |turn| {
+                let session = self.app_handle.state::<SessionTokenStore>().snapshot();
+                self.app_handle
+                    .state::<crate::dictation_context::DictationContext>()
+                    .reference(turn, &session.session_epoch)
+            }),
             preferred_language: config.ui_language.clone(),
             language_variants: config.language_variants.clone(),
             raw_text: provider_text.to_string(),
@@ -3972,6 +4020,18 @@ impl PipelineHandle {
             None => None,
         };
 
+        // Only successful provider output is eligible, never raw or clipboard fallback.
+        let remember_inserted = |outcome: PolishTextOutcome| {
+            if let Some(turn) = dictation_turn {
+                if !operation.is_cancelled() && outcome_inserted_into_field(&outcome) {
+                    let session = self.app_handle.state::<SessionTokenStore>().snapshot();
+                    self.app_handle
+                        .state::<crate::dictation_context::DictationContext>()
+                        .remember(turn, &outcome.final_text, &session.session_epoch);
+                }
+            }
+            outcome
+        };
         let polish_outcome = match polish_result {
             Ok(response) => {
                 let elapsed = llm_start.elapsed();
@@ -4127,7 +4187,10 @@ impl PipelineHandle {
                                 error,
                             );
                         }
-                        return PolishTextOutcome::normal(response.polished_text, elapsed);
+                        return remember_inserted(PolishTextOutcome::normal(
+                            response.polished_text,
+                            elapsed,
+                        ));
                     }
                     if report.target_lost {
                         let reason = report.error_message.clone().unwrap_or_else(|| {
@@ -4231,13 +4294,13 @@ impl PipelineHandle {
                     history_output_metadata_for_voice_execution(&execution),
                     backend.output_metadata.take(),
                 );
-                PolishTextOutcome::with_execution(
+                remember_inserted(PolishTextOutcome::with_execution(
                     response.polished_text,
                     elapsed,
                     execution,
                     metadata.status,
                     metadata.error,
-                )
+                ))
             }
             Err(e) => {
                 if let Some(epoch) = session_epoch.as_deref() {
@@ -4386,6 +4449,7 @@ impl PipelineHandle {
 
         let outcome = self
             .polish_text(PolishTextInput {
+                dictation_turn: None,
                 operation: &operation,
                 raw_text: utterance,
                 voice_mode: crate::voice_intent::VoiceMode::Ask,

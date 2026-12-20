@@ -4,10 +4,18 @@ interface Props {
   label?: string
   /** Accessible name when the visible label lives elsewhere (e.g. a settings row title). */
   ariaLabel?: string
+  ariaDescribedBy?: string
   disabled?: boolean
 }
 
-export function Toggle({ checked, onChange, label, ariaLabel, disabled = false }: Props) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  ariaLabel,
+  ariaDescribedBy,
+  disabled = false,
+}: Props) {
   return (
     <label
       className={`inline-flex min-h-10 items-center gap-2.5 ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
@@ -17,6 +25,7 @@ export function Toggle({ checked, onChange, label, ariaLabel, disabled = false }
         role="switch"
         aria-checked={checked}
         aria-label={label ? undefined : ariaLabel}
+        aria-describedby={ariaDescribedBy}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative h-[18px] w-[30px] shrink-0 rounded-full border-none p-0 transition-colors duration-300 motion-reduce:transition-none ${

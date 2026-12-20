@@ -31,6 +31,10 @@ type SafeScalarKey =
   | 'stt_aliyun_qwen_region'
   | 'llm_provider'
   | 'llm_model'
+  | 'llm_reasoning_effort'
+  | 'ask_model'
+  | 'ask_reasoning_effort'
+  | 'developer_mode'
   | 'llm_base_url'
   | 'polish_enabled'
   | 'context_adaptation_enabled'
@@ -140,6 +144,10 @@ export function createBackupSettings(config: AppConfig): BackupSettings {
     stt_aliyun_qwen_region: config.stt_aliyun_qwen_region,
     llm_provider: config.llm_provider,
     llm_model: config.llm_model,
+    llm_reasoning_effort: config.llm_reasoning_effort,
+    ask_model: config.ask_model,
+    ask_reasoning_effort: config.ask_reasoning_effort,
+    developer_mode: config.developer_mode,
     llm_base_url: safeBackupEndpoint(config.llm_base_url),
     polish_enabled: config.polish_enabled,
     context_adaptation_enabled: config.context_adaptation_enabled,
@@ -269,6 +277,10 @@ const SAFE_SCALAR_KEYS: readonly SafeScalarKey[] = [
   'stt_aliyun_qwen_region',
   'llm_provider',
   'llm_model',
+  'llm_reasoning_effort',
+  'ask_model',
+  'ask_reasoning_effort',
+  'developer_mode',
   'llm_base_url',
   'polish_enabled',
   'context_adaptation_enabled',

@@ -158,6 +158,9 @@ pub async fn clear_history<R: tauri::Runtime>(
 ) -> Result<(), String> {
     ensure_history_change_window(window.label())?;
     let app = window.app_handle().clone();
+    if let Some(memory) = app.try_state::<crate::dictation_context::DictationContext>() {
+        memory.clear();
+    }
     let cleared = tauri::async_runtime::spawn_blocking(move || {
         crate::history_sync_commands::clear_saved_history_if_authorized(&app)
     })
@@ -178,6 +181,9 @@ pub async fn delete_history_entry<R: tauri::Runtime>(
 ) -> Result<bool, String> {
     ensure_history_change_window(window.label())?;
     let app = window.app_handle().clone();
+    if let Some(memory) = app.try_state::<crate::dictation_context::DictationContext>() {
+        memory.clear();
+    }
     let endpoint: reqwest::Url = format!(
         "{}/api/history-sync/status",
         crate::api_base_url().trim_end_matches('/')

@@ -24,8 +24,32 @@ fn config_patch_between(previous: &storage::AppConfig, next: &storage::AppConfig
     if previous.llm_model != next.llm_model {
         patch.insert("llm_model".to_string(), json!(next.llm_model));
     }
+    if previous.llm_reasoning_effort != next.llm_reasoning_effort {
+        patch.insert(
+            "llm_reasoning_effort".into(),
+            json!(next.llm_reasoning_effort),
+        );
+    }
+    if previous.ask_model != next.ask_model {
+        patch.insert("ask_model".into(), json!(next.ask_model));
+    }
+    if previous.ask_reasoning_effort != next.ask_reasoning_effort {
+        patch.insert(
+            "ask_reasoning_effort".into(),
+            json!(next.ask_reasoning_effort),
+        );
+    }
+    if previous.developer_mode != next.developer_mode {
+        patch.insert("developer_mode".into(), json!(next.developer_mode));
+    }
     if previous.polish_enabled != next.polish_enabled {
         patch.insert("polish_enabled".to_string(), json!(next.polish_enabled));
+    }
+    if previous.llm_context_enabled != next.llm_context_enabled {
+        patch.insert(
+            "llm_context_enabled".to_string(),
+            json!(next.llm_context_enabled),
+        );
     }
     if previous.auto_learn_dictionary != next.auto_learn_dictionary {
         patch.insert(
@@ -137,6 +161,20 @@ pub(crate) fn prepare_config_for_save(
     sync_hotkey_fields_before_save(&mut config);
     crate::hotkey::validate_hotkey_config(&config.hotkeys).map_err(|e| e.to_string())?;
     config.normalize_values();
+    config.ask_model = config.ask_model.trim().to_owned();
+    if config.ask_model.chars().any(char::is_control) || config.ask_model.len() > 1024 {
+        return Err("Invalid Ask model".into());
+    }
+    let effort = |model: &str, value: &str| {
+        crate::llm::reasoning::sanitized_effort(&config.llm_provider, model, value)
+            .unwrap_or("auto")
+            .to_owned()
+    };
+    config.llm_reasoning_effort = effort(&config.llm_model, &config.llm_reasoning_effort);
+    config.ask_reasoning_effort = effort(
+        crate::llm::reasoning::ask_model(&config),
+        &config.ask_reasoning_effort,
+    );
     config.clamp_recording_limit_intent_for_save();
     crate::hotkey::validate_hotkey_config(&config.hotkeys).map_err(|e| e.to_string())?;
     Ok(config)
@@ -1514,6 +1552,9 @@ pub async fn update_config(
         }
     };
 
+    if let Some(memory) = app.try_state::<crate::dictation_context::DictationContext>() {
+        memory.reset_if_changed(&previous, &config);
+    }
     let patch = config_patch_between(&previous, &config);
     if previous.mute_background_audio != config.mute_background_audio {
         crate::audio::output_mute::on_enabled_changed(&app, config.mute_background_audio);
@@ -1576,6 +1617,15 @@ pub async fn update_config(
         input_activation,
         commit,
     })
+}
+
+#[tauri::command]
+pub async fn clear_llm_context(window: Window) -> Result<(), String> {
+    ensure_main_session_window(&window)?;
+    window
+        .state::<crate::dictation_context::DictationContext>()
+        .clear();
+    Ok(())
 }
 
 #[tauri::command]

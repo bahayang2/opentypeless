@@ -100,6 +100,8 @@ pub async fn preview_scene_text<R: tauri::Runtime>(
         return Err("Configure the language model credential before trying this scene".into());
     }
     let request = crate::llm::PolishRequest {
+        dictation_context: Vec::new(),
+        developer_mode: false,
         preferred_language: config.ui_language.clone(),
         personal_style_prompt: config.personalization.prompt(),
         language_variants: config.language_variants.clone(),
@@ -138,6 +140,7 @@ pub async fn preview_scene_text<R: tauri::Runtime>(
         provider: config.llm_provider.clone(),
         api_key,
         model: config.llm_model.clone(),
+        reasoning_effort: config.llm_reasoning_effort.clone(),
         base_url: config.llm_base_url.clone(),
         max_tokens: 4096,
         temperature: 0.3,

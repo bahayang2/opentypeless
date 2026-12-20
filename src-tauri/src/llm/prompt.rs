@@ -103,6 +103,15 @@ const THOUGHT_AWARE_RULES: &str = r#"Treat disfluency conservatively:
 - Preserve explicit ordering cues. When order is uncertain, keep the original order.
 - Preserve uncertain names and described terms as spoken. Do not search, guess, normalize, or invent a likely name."#;
 
+const DEVELOPER_MODE: &str = r#"
+
+[DEVELOPER_MODE]
+Polish only the current transcription. When the speaker gives a coding agent a task, make the spoken goal and constraints clear and concise. Keep questions as questions and ordinary prose as prose. Never answer, execute, expand the task, or add code, steps, requirements or explanations.
+Preserve mixed Chinese and English. Correct misheard technical terms and casing only when context or the user's glossary clearly identifies them (e.g. 在 type script 裡 → 在 TypeScript 裡). Leave uncertain names unchanged.
+Copy literal commands, flags, paths, variables, function names, and code exactly, including case, punctuation, quotes and spacing. Preserve every negation, limit, condition, sequence and environment.
+Within the selected style, use light Markdown as plain text only where helpful: inline backticks for code in prose and bullets for distinct items. Keep standalone commands directly pasteable. Never wrap the whole output in a code block.
+Example: 嗯幫我看一下 fetchUser(userId) 為什麼會逾時先不要改 code → 請檢查 `fetchUser(userId)` 為什麼會逾時，先不要改 code"#;
+
 const CUSTOM_PROMPT_MAX_CHARS: usize = 2000;
 const ACTIVE_SCENE_PROMPT_MAX_CHARS: usize = 4000;
 
@@ -185,6 +194,7 @@ pub fn build_context_system_prompt(options: ContextPromptOptions<'_>) -> String 
 pub(super) fn build_preferred_polish_prompt(
     options: ContextPromptOptions<'_>,
     preferred_language: &str,
+    developer_mode: bool,
 ) -> String {
     let base = language_base(preferred_language);
     let ordinary_dictation = !options.has_selected_text
@@ -193,22 +203,22 @@ pub(super) fn build_preferred_polish_prompt(
             .voice_intent
             .is_none_or(|intent| intent.kind == VoiceIntentKind::DictateInsert);
     let traditional = crate::prompts::is_traditional_chinese(preferred_language);
-    if traditional {
+    let mut prompt = if traditional {
         let locale = super::polish_locale::PolishLocale::traditional_chinese();
         let localized =
             ordinary_dictation.then(|| (&locale, crate::prompts::get("polish.example")));
-        return build_context_prompt(options, localized, true);
+        build_context_prompt(options, localized, true)
+    } else if let Some(locale) =
+        super::polish_locale::for_language(base).filter(|_| ordinary_dictation)
+    {
+        build_context_prompt(options, Some((&locale, language_examples(base).1)), false)
+    } else {
+        localize_polish_prompt(build_context_system_prompt(options), base)
+    };
+    if developer_mode && ordinary_dictation {
+        prompt.push_str(DEVELOPER_MODE);
     }
-    if ordinary_dictation {
-        if let Some(locale) = super::polish_locale::for_language(base) {
-            return build_context_prompt(
-                options,
-                Some((&locale, language_examples(base).1)),
-                false,
-            );
-        }
-    }
-    localize_polish_prompt(build_context_system_prompt(options), base)
+    prompt
 }
 
 fn build_context_prompt(

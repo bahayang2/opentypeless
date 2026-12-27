@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import { isAnchorClipped } from '../../lib/anchorVisibility'
@@ -13,7 +13,14 @@ interface Props {
   openRequest?: number
 }
 
-export function ModelInput({ label, value, models, onChange, placeholder, openRequest = 0 }: Props) {
+export function ModelInput({
+  label,
+  value,
+  models,
+  onChange,
+  placeholder,
+  openRequest = 0,
+}: Props) {
   const menuLayer = useModalPopoverLayer()
   const [menu, setMenu] = useState<'all' | 'filtered' | null>(null)
   const [highlight, setHighlight] = useState<{ model: string | null; value: string } | null>(null)
@@ -27,11 +34,14 @@ export function ModelInput({ label, value, models, onChange, placeholder, openRe
   const menuRef = useRef<HTMLUListElement>(null)
   const listId = useId()
   const query = value.trim().toLowerCase()
-  const uniqueModels = [...new Set(models)]
-  const candidates =
-    menu === 'all' || uniqueModels.includes(value)
-      ? uniqueModels
-      : uniqueModels.filter((model) => model.toLowerCase().includes(query))
+  const uniqueModels = useMemo(() => [...new Set(models)], [models])
+  const candidates = useMemo(
+    () =>
+      menu === 'all' || !query || uniqueModels.includes(value)
+        ? uniqueModels
+        : uniqueModels.filter((model) => model.toLowerCase().includes(query)),
+    [menu, query, uniqueModels, value],
+  )
   const visible = menu !== null && candidates.length > 0
   const highlightedIndex =
     highlight?.value === value && highlight.model !== null
@@ -135,7 +145,13 @@ export function ModelInput({ label, value, models, onChange, placeholder, openRe
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          if (visible && (event.key === 'PageDown' || event.key === 'PageUp')) {
+            if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+            event.preventDefault()
+            const rows = Math.max(1, Math.floor((position.height - 8) / 34))
+            const next = activeIndex + (event.key === 'PageDown' ? rows : -rows)
+            setActiveModel(candidates[Math.max(0, Math.min(next, candidates.length - 1))])
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
             if (!models.length) return
             event.preventDefault()
@@ -173,7 +189,10 @@ export function ModelInput({ label, value, models, onChange, placeholder, openRe
           }}
           className="absolute inset-y-0 right-0 grid w-10 cursor-pointer place-items-center border-none bg-transparent text-text-secondary hover:text-text-primary"
         >
-          <ChevronDown size={16} className={`transition-transform ${visible ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${visible ? 'rotate-180' : ''}`}
+          />
         </button>
       )}
       {visible &&

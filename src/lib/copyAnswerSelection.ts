@@ -1,3 +1,6 @@
+import { answerClipboardFormats } from './renderedAnswerText'
+import { singleLine } from './singleLine'
+
 const CITATION_SELECTOR = '[data-citation-group="true"]'
 
 function citationAncestor(node: Node): Element | null {
@@ -12,11 +15,6 @@ export function copyAnswerSelection(
   if (!clipboard || !selection || selection.rangeCount !== 1 || selection.isCollapsed) return false
   const range = selection.getRangeAt(0)
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return false
-  if (
-    !Array.from(root.querySelectorAll(CITATION_SELECTOR)).some((node) => range.intersectsNode(node))
-  ) {
-    return false
-  }
   const cleanRange = range.cloneRange()
   const startControl = citationAncestor(range.startContainer)
   const endControl = citationAncestor(range.endContainer)
@@ -25,9 +23,19 @@ export function copyAnswerSelection(
     if (startControl) cleanRange.setStartAfter(startControl)
     if (endControl) cleanRange.setEndBefore(endControl)
     clean.append(cleanRange.cloneContents())
-    clean.querySelectorAll(CITATION_SELECTOR).forEach((node) => node.remove())
+    const citations = clean.querySelectorAll(CITATION_SELECTOR)
+    if (
+      !startControl &&
+      !endControl &&
+      !citations.length &&
+      !clean.children.length &&
+      singleLine(clean.textContent ?? '') === clean.textContent
+    )
+      return false
+    citations.forEach((node) => node.remove())
   }
-  clipboard.setData('text/plain', clean.textContent ?? '')
-  clipboard.setData('text/html', clean.innerHTML)
+  const { plain, html } = answerClipboardFormats(clean)
+  clipboard.setData('text/plain', plain)
+  clipboard.setData('text/html', html)
   return true
 }

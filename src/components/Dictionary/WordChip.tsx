@@ -1,7 +1,8 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Feather, MoreHorizontal, Pencil, Sparkle, Square, SquareCheck, Trash2 } from 'lucide-react'
 import type { DictionaryEntry } from '../../stores/appStore'
+import { navigateDictionaryMenu } from './navigateDictionaryMenu'
 import { Tooltip } from '../shared/Tooltip'
 
 export function SourceIcon({ auto, size = 12 }: { auto: boolean; size?: number }) {
@@ -29,13 +30,17 @@ function WordChipView({
 }) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const pinned = multiSelect || menuOpen
   const auto = Boolean(entry.auto)
 
   useEffect(() => {
     if (!menuOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape' && !event.isComposing) {
+        setMenuOpen(false)
+        trigger.current?.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -43,7 +48,7 @@ function WordChipView({
 
   const reveal = pinned
     ? 'visible opacity-100'
-    : 'invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100'
+    : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
   const contentPadding = pinned
     ? multiSelect
       ? 'pr-9'
@@ -76,6 +81,7 @@ function WordChipView({
             type="button"
             aria-label={`${t('dictionary.moreActions')} ${entry.word}`}
             title={t('dictionary.moreActions')}
+            ref={trigger}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
@@ -102,6 +108,7 @@ function WordChipView({
           <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
           <div
             role="menu"
+            onKeyDown={navigateDictionaryMenu}
             className="surface-popover absolute right-0 top-full z-40 mt-1.5 min-w-28 max-w-[280px] p-1"
           >
             <button

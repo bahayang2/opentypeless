@@ -1,3 +1,5 @@
+import { useCopyItem } from '../../hooks/useCopyItem'
+import { localDateKey } from '../../lib/localDateKey'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Copy, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
@@ -154,7 +156,7 @@ export function ScenesPane() {
   const setSavedConfig = useAppStore((s) => s.setSavedConfig)
   const applyPersistedConfigPatch = useAppStore((s) => s.applyPersistedConfigPatch)
 
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const { copiedId, copy: handleCopyPrompt } = useCopyItem<string>(2000)
   const [mergeMsg, setMergeMsg] = useState<string | null>(null)
   const [mergeOk, setMergeOk] = useState(false)
   const [editor, setEditor] = useState<EditorState | null>(null)
@@ -477,7 +479,7 @@ export function ScenesPane() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `opentypeless-scenes-${new Date().toISOString().slice(0, 10)}.json`
+    link.download = `opentypeless-scenes-${localDateKey(new Date())}.json`
     link.click()
     URL.revokeObjectURL(url)
   }
@@ -539,16 +541,6 @@ export function ScenesPane() {
       }, 3000)
     } catch {
       if (requestId === importRequestId.current) setSaveError(t('scenes.importFailed'))
-    }
-  }
-
-  const handleCopyPrompt = async (id: string, promptTemplate: string) => {
-    try {
-      await navigator.clipboard.writeText(promptTemplate)
-      setCopiedId(id)
-      setTimeout(() => setCopiedId(null), 2000)
-    } catch {
-      // Clipboard write failed silently
     }
   }
 

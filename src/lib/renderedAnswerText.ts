@@ -1,3 +1,5 @@
+import { singleLine } from './singleLine'
+
 const BLOCK_TAGS = new Set([
   'P',
   'H1',
@@ -10,6 +12,11 @@ const BLOCK_TAGS = new Set([
   'PRE',
   'UL',
   'OL',
+  'LI',
+  'TR',
+  'TD',
+  'TH',
+  'TABLE',
 ])
 
 function contentText(node: Node): string {
@@ -45,6 +52,16 @@ function childrenText(node: Node): string {
   return output
 }
 
-export function renderedAnswerText(rendered: HTMLElement): string {
-  return childrenText(rendered)
+export function answerClipboardFormats(clean: HTMLElement) {
+  const plain = singleLine(childrenText(clean))
+  // Block markup and <br> can reintroduce line breaks even when text/plain is safe.
+  if (
+    clean.querySelector('br,hr,pre,ul,ol,li,table,tr,blockquote,h1,h2,h3,h4,h5,h6') ||
+    clean.querySelectorAll('p').length > 1
+  ) {
+    clean.textContent = plain
+  } else {
+    for (const block of clean.querySelectorAll('div,p')) block.replaceWith(...block.childNodes)
+  }
+  return { plain, html: singleLine(clean.innerHTML) }
 }

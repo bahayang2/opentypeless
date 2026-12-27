@@ -86,7 +86,7 @@ impl WindowsSendInputOutput {
 #[async_trait]
 impl TextOutput for WindowsSendInputOutput {
     async fn type_text(&self, text: &str) -> Result<InsertResult, AppError> {
-        let text = text.to_string();
+        let text = super::single_line(text);
         let options = self.options;
         tokio::task::spawn_blocking(move || {
             let result = type_unicode_chunk_with_options(&text, options);
@@ -110,7 +110,7 @@ impl TextOutput for WindowsSendInputOutput {
 }
 
 pub fn expected_sendinput_typed_chars(text: &str) -> usize {
-    text.chars().filter(|ch| *ch != '\r').count()
+    text.chars().count()
 }
 
 pub fn map_sendinput_result(text: &str, result: Result<usize, TypeError>) -> InsertResult {
@@ -133,7 +133,7 @@ pub fn map_sendinput_result(text: &str, result: Result<usize, TypeError>) -> Ins
 #[cfg(target_os = "windows")]
 fn type_unicode_chunk_with_options(
     text: &str,
-    options: WindowsSendInputOptions,
+    _options: WindowsSendInputOptions,
 ) -> Result<usize, TypeError> {
     if text.is_empty() {
         return Ok(0);
@@ -147,13 +147,7 @@ fn type_unicode_chunk_with_options(
     let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
-        if ch == '\r' {
-            continue;
-        }
-
-        let result = if ch == '\n' {
-            send_newline(options.newline_mode)
-        } else if ch == '\t' {
+        let result = if ch == '\t' {
             press_vk(windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_TAB)
         } else {
             send_unicode_char(ch)
@@ -205,26 +199,6 @@ fn send_unicode_char(ch: char) -> Result<(), TypeError> {
         send_utf16_unit(*unit, true)?;
     }
     Ok(())
-}
-
-#[cfg(target_os = "windows")]
-fn send_newline(mode: WindowsSendInputNewlineMode) -> Result<(), TypeError> {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_RETURN, VK_SHIFT};
-
-    match mode {
-        WindowsSendInputNewlineMode::Enter => press_vk(VK_RETURN),
-        WindowsSendInputNewlineMode::ShiftEnter => {
-            send_vk(VK_SHIFT, false)?;
-            press_vk(VK_RETURN)?;
-            send_vk(VK_SHIFT, true)
-        }
-        WindowsSendInputNewlineMode::CrLf => {
-            send_utf16_unit(0x000D, false)?;
-            send_utf16_unit(0x000D, true)?;
-            send_utf16_unit(0x000A, false)?;
-            send_utf16_unit(0x000A, true)
-        }
-    }
 }
 
 #[cfg(target_os = "windows")]

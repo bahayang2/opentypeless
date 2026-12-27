@@ -1,5 +1,6 @@
+import { localDateKey } from '../../lib/localDateKey'
 import type { DailyActivity, UsageStats } from '../../lib/tauri'
-import { activityLevel } from '../../lib/heatmap'
+import { buildHeatmap } from '../../lib/heatmap'
 
 export type ShareCardKind = 'insights' | 'highlights' | 'activity'
 
@@ -48,9 +49,9 @@ export function formatCompactCount(value: number) {
   const rounded = Math.round(value)
   if (rounded < 1_000) return String(rounded)
   if (rounded < 100_000) return `${roundTo(rounded / 1_000, 1)}K`
-  if (rounded < 1_000_000) return `${Math.round(rounded / 1_000)}K`
+  if (rounded < 999_500) return `${Math.round(rounded / 1_000)}K`
   if (rounded < 100_000_000) return `${roundTo(rounded / 1_000_000, 1)}M`
-  if (rounded < 1_000_000_000) return `${Math.round(rounded / 1_000_000)}M`
+  if (rounded < 999_500_000) return `${Math.round(rounded / 1_000_000)}M`
   return `${roundTo(rounded / 1_000_000_000, 1)}B`
 }
 
@@ -69,33 +70,22 @@ export function durationParts(seconds: number): Array<{ value: string; unit: 'hr
   return [{ value, unit: 'hr' }]
 }
 
-function toKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
 /**
  * The last 13 Sunday-first weeks ending on this week's Saturday. Days after today are blank
  * and days before the first recorded dictation have no data.
  */
 export function shareHeatmapCells(daily: DailyActivity[], today: Date): ShareHeatCell[] {
-  const words = new Map(daily.map((day) => [day.date, day.words]))
   const firstDay = daily.reduce<string | null>(
     (first, day) => (first === null || day.date < first ? day.date : first),
     null,
   )
-  const todayKey = toKey(today)
-  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  cursor.setDate(cursor.getDate() + (6 - cursor.getDay()) - (SHARE_HEATMAP_WEEKS * 7 - 1))
-
-  const cells: ShareHeatCell[] = []
-  for (let index = 0; index < SHARE_HEATMAP_WEEKS * 7; index += 1) {
-    const date = toKey(cursor)
-    if (date > todayKey) cells.push({ date, variant: 'blank' })
-    else if (firstDay === null || date < firstDay) cells.push({ date, variant: 'noData' })
-    else cells.push({ date, variant: activityLevel(words.get(date) ?? 0) })
-    cursor.setDate(cursor.getDate() + 1)
-  }
-  return cells
+  return buildHeatmap(daily, today, SHARE_HEATMAP_WEEKS)
+    .flat()
+    .map(({ date, inFuture, level }) => {
+      if (inFuture) return { date, variant: 'blank' }
+      if (firstDay === null || date < firstDay) return { date, variant: 'noData' }
+      return { date, variant: level }
+    })
 }
 
 /** One label per month, placed on the week column that contains the 1st. */
@@ -145,7 +135,10 @@ export function buildShareViewModel(
       {
         key: 'wpm',
         parts: [
-          { value: formatCompactCount(stats.averageWpm ?? 0), unit: t('home.stats.wpmUnit') },
+          {
+            value: stats.averageWpm == null ? '--' : formatCompactCount(stats.averageWpm),
+            unit: t('home.stats.wpmUnit'),
+          },
         ],
         label: t('home.stats.wpm'),
       },
@@ -172,11 +165,9 @@ export function buildShareViewModel(
 }
 
 export function shareFileName(kind: ShareCardKind, date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `OpenTypeless-${kind}-${date.getFullYear()}-${month}-${day}.png`
+  return `OpenTypeless-${kind}-${localDateKey(date)}.png`
 }
 
 export function xShareUrl(text: string) {
-  return `https://x.com/intent/post?text=${encodeURIComponent(text.replace(/[\uD800-\uDFFF](?![\uDC00-\uDFFF])/g, '\uFFFD'))}`
+  return `https://x.com/intent/post?text=${encodeURIComponent(text.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'))}`
 }

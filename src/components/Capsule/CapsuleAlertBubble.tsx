@@ -1,3 +1,4 @@
+import { singleLine } from '../../lib/singleLine'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Info, X } from 'lucide-react'
@@ -544,7 +545,7 @@ function CopyLastTranscript({
     copying.current = true
     setBusy(true)
     try {
-      await writeText(text)
+      await writeText(singleLine(text))
       setCopied(true)
     } catch (error) {
       console.error('Failed to copy last transcript:', error)

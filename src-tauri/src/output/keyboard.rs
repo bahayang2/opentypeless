@@ -1,5 +1,6 @@
 use async_trait::async_trait;
-use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+#[cfg(not(target_os = "macos"))]
+use enigo::{Enigo, Keyboard, Settings};
 
 use crate::error::AppError;
 
@@ -151,7 +152,7 @@ impl KeyboardOutput {
 
     #[cfg(target_os = "macos")]
     async fn type_text_on_main_thread(&self, text: &str) -> Result<InsertResult, AppError> {
-        let text = text.to_string();
+        let text = super::single_line(text);
         let timeout = macos_type_timeout(&text);
         let app_handle = self.app_handle.clone();
         let guard = self.guard.clone();
@@ -193,7 +194,7 @@ impl TextOutput for KeyboardOutput {
 
         #[cfg(not(target_os = "macos"))]
         {
-            let text = text.to_string();
+            let text = super::single_line(text);
             let guard = self.guard.clone();
             tokio::task::spawn_blocking(move || {
                 let completed_chars = std::cell::Cell::new(0);
@@ -244,63 +245,23 @@ fn type_text_sync_progress(
         LinuxKeyboardBackend::Xdotool => {}
     }
 
-    #[cfg(target_os = "macos")]
-    let settings = Settings {
-        event_source_user_data: Some(super::event_identity::KEYBOARD_OUTPUT_MARKER),
-        ..Settings::default()
-    };
     #[cfg(not(target_os = "macos"))]
-    let settings = Settings::default();
-    let enigo = Enigo::new(&settings)
+    let mut enigo = Enigo::new(&Settings::default())
         .map_err(|e| AppError::Output(format!("Failed to create Enigo: {:?}", e)))?;
-    let enigo = std::cell::RefCell::new(enigo);
 
-    let lines: Vec<&str> = text.split('\n').collect();
-    for (i, line) in lines.iter().enumerate() {
-        if !line.is_empty() {
-            for chunk in line.chars().collect::<Vec<_>>().chunks(TYPE_CHUNK_SIZE) {
-                if !is_active() {
-                    return Err(AppError::Output("Keyboard output was cancelled".into()));
-                }
-                let s: String = chunk.iter().collect();
-                #[cfg(target_os = "macos")]
-                super::macos_unicode::type_text(&s)?;
-                #[cfg(not(target_os = "macos"))]
-                enigo
-                    .borrow_mut()
-                    .text(&s)
-                    .map_err(|e| AppError::Output(format!("Failed to type text: {:?}", e)))?;
-                completed_chars.set(completed_chars.get() + chunk.len());
-                std::thread::sleep(std::time::Duration::from_millis(TYPE_CHUNK_DELAY_MS));
-            }
+    for chunk in text.chars().collect::<Vec<_>>().chunks(TYPE_CHUNK_SIZE) {
+        if !is_active() {
+            return Err(AppError::Output("Keyboard output was cancelled".into()));
         }
-        if i < lines.len() - 1 {
-            if !is_active() {
-                return Err(AppError::Output("Keyboard output was cancelled".into()));
-            }
-            super::keyboard_progress::type_shifted_newline(
-                || {
-                    enigo
-                        .borrow_mut()
-                        .key(Key::Shift, Direction::Press)
-                        .map_err(|error| AppError::Output(format!("Key error: {error:?}")))
-                },
-                || {
-                    enigo
-                        .borrow_mut()
-                        .key(Key::Return, Direction::Click)
-                        .map_err(|error| AppError::Output(format!("Key error: {error:?}")))?;
-                    completed_chars.set(completed_chars.get() + 1);
-                    Ok(())
-                },
-                || {
-                    enigo
-                        .borrow_mut()
-                        .key(Key::Shift, Direction::Release)
-                        .map_err(|error| AppError::Output(format!("Key error: {error:?}")))
-                },
-            )?;
-        }
+        let s: String = chunk.iter().collect();
+        #[cfg(target_os = "macos")]
+        super::macos_unicode::type_text(&s)?;
+        #[cfg(not(target_os = "macos"))]
+        enigo
+            .text(&s)
+            .map_err(|e| AppError::Output(format!("Failed to type text: {:?}", e)))?;
+        completed_chars.set(completed_chars.get() + chunk.len());
+        std::thread::sleep(std::time::Duration::from_millis(TYPE_CHUNK_DELAY_MS));
     }
 
     Ok(())

@@ -1,3 +1,4 @@
+import { singleLine } from '../../lib/singleLine'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Loader2, Mic, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -409,7 +410,7 @@ export function AskPanel({
     }
     let operation: Promise<void>
     try {
-      operation = navigator.clipboard.writeText(answer)
+      operation = navigator.clipboard.writeText(singleLine(answer))
     } catch {
       failed()
       return

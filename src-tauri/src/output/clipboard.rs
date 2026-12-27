@@ -274,7 +274,7 @@ fn simulate_paste(shortcut: PasteShortcut) -> Result<(), AppError> {
 #[async_trait]
 impl TextOutput for ClipboardOutput {
     async fn type_text(&self, text: &str) -> Result<InsertResult, AppError> {
-        let text = text.to_string();
+        let text = super::single_line(text);
         let options = self.options;
         let paste_guard = self.paste_guard.clone();
         tokio::task::spawn_blocking(move || -> Result<InsertResult, AppError> {

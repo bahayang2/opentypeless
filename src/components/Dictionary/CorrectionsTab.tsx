@@ -13,6 +13,10 @@ import { Modal } from '../shared/Modal'
 import { toast } from '../toast-service'
 import { FOOTER_BUTTON } from '../shared/ConfirmDeleteDialog'
 
+function correctionLength(pattern: string, replacement: string) {
+  return Math.max(Array.from(pattern.trim()).length, Array.from(replacement.trim()).length)
+}
+
 function CorrectionDialog({
   rule,
   onClose,
@@ -26,7 +30,8 @@ function CorrectionDialog({
   const [pattern, setPattern] = useState(rule.pattern)
   const [replacement, setReplacement] = useState(rule.replacement)
   const [saving, setSaving] = useState(false)
-  const valid = pattern.trim() && replacement.trim()
+  const length = correctionLength(pattern, replacement)
+  const valid = pattern.trim() && replacement.trim() && length <= 120
 
   const save = async () => {
     if (!valid || saving) return
@@ -49,6 +54,8 @@ function CorrectionDialog({
           data-autofocus
           aria-label={t('dictionary.wrongPhrase')}
           placeholder={t('dictionary.wrongPhrase')}
+          aria-invalid={Array.from(pattern.trim()).length > 120}
+          readOnly={saving}
           value={pattern}
           onChange={(event) => setPattern(event.target.value)}
           className="field-control"
@@ -56,6 +63,8 @@ function CorrectionDialog({
         <input
           aria-label={t('dictionary.correctPhrase')}
           placeholder={t('dictionary.correctPhrase')}
+          aria-invalid={Array.from(replacement.trim()).length > 120}
+          readOnly={saving}
           value={replacement}
           onChange={(event) => setReplacement(event.target.value)}
           onKeyDown={(event) => {
@@ -64,6 +73,11 @@ function CorrectionDialog({
           className="field-control"
         />
       </div>
+      {length > 120 && (
+        <p role="alert" className="text-error">
+          {length} / 120
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <button
           type="button"
@@ -98,6 +112,7 @@ export function CorrectionsTab({
   const { t } = useTranslation()
   const [pattern, setPattern] = useState('')
   const [replacement, setReplacement] = useState('')
+  const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<CorrectionRule | null>(null)
   const needle = query.trim().toLocaleLowerCase()
   const visible = needle
@@ -116,21 +131,26 @@ export function CorrectionsTab({
     }
   }
 
+  const length = correctionLength(pattern, replacement)
+  const valid = pattern.trim() && replacement.trim() && length <= 120
   const add = () => {
     const nextPattern = pattern.trim()
     const nextReplacement = replacement.trim()
-    if (!nextPattern || !nextReplacement) return
+    if (adding || !valid) return
+    setAdding(true)
     void run(async () => {
       await addCorrectionRule(nextPattern, nextReplacement)
       setPattern('')
       setReplacement('')
-    }, 'dictionary.failedToAddCorrection')
+    }, 'dictionary.failedToAddCorrection').finally(() => setAdding(false))
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-2 min-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
         <input
+          aria-invalid={Array.from(pattern.trim()).length > 120}
+          readOnly={adding}
           value={pattern}
           onChange={(event) => setPattern(event.target.value)}
           placeholder={t('dictionary.wrongPhrase')}
@@ -138,6 +158,8 @@ export function CorrectionsTab({
           className="field-control"
         />
         <input
+          aria-invalid={Array.from(replacement.trim()).length > 120}
+          readOnly={adding}
           value={replacement}
           onChange={(event) => setReplacement(event.target.value)}
           onKeyDown={(event) => {
@@ -150,7 +172,7 @@ export function CorrectionsTab({
         <button
           type="button"
           onClick={add}
-          disabled={!pattern.trim() || !replacement.trim()}
+          disabled={adding || !valid}
           aria-label={t('dictionary.addCorrection')}
           className="btn-primary inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 px-4 text-[14px] disabled:opacity-40"
         >
@@ -159,6 +181,11 @@ export function CorrectionsTab({
         </button>
       </div>
 
+      {length > 120 && (
+        <p role="alert" className="text-error">
+          {length} / 120
+        </p>
+      )}
       {visible.length === 0 ? (
         <p className="m-0 pt-16 text-center text-[14px] leading-4 text-text-tertiary">
           {needle ? t('dictionary.noResults') : t('dictionary.noCorrections')}

@@ -29,6 +29,7 @@ import { CorrectionsTab } from './CorrectionsTab'
 import { ConfirmDeleteDialog } from '../shared/ConfirmDeleteDialog'
 import { ImportDialog, WordDialog, type WordDraft } from './DictionaryDialogs'
 import { downloadText, importErrorKey, isDuplicateError, type ImportPick } from './dictionaryFiles'
+import { navigateDictionaryMenu } from './navigateDictionaryMenu'
 import { SourceIcon, WordChip } from './WordChip'
 
 type Tab = 'all' | 'auto' | 'manual' | 'corrections'
@@ -57,11 +58,36 @@ function DictionaryTabs({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => v
   ]
   return (
     <div role="tablist" className="inline-flex gap-1 rounded-full bg-fill-tough p-1">
-      {tabs.map((item) => (
+      {tabs.map((item, index) => (
         <button
           key={item.id}
           type="button"
           role="tab"
+          tabIndex={tab === item.id ? 0 : -1}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            const last = tabs.length - 1
+            let next: number
+            switch (event.key) {
+              case 'ArrowLeft':
+                next = index === 0 ? last : index - 1
+                break
+              case 'ArrowRight':
+                next = index === last ? 0 : index + 1
+                break
+              case 'Home':
+                next = 0
+                break
+              case 'End':
+                next = last
+                break
+              default:
+                return
+            }
+            event.preventDefault()
+            event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+            onChange(tabs[next].id)
+          }}
           aria-selected={tab === item.id}
           onClick={() => onChange(item.id)}
           className={`inline-flex min-w-10 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border-none p-2 text-[14px] leading-4 transition-colors ${
@@ -220,6 +246,7 @@ function ExportMenu() {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const [exporting, setExporting] = useState(false)
 
   const close = useCallback(() => {
     setOpen(false)
@@ -236,15 +263,19 @@ function ExportMenu() {
   }, [close, open])
 
   const exportAs = async (format: 'json' | 'csv') => {
+    if (exporting) return
+    setExporting(true)
+    close()
     try {
       downloadText(
         format === 'json' ? await exportDictionaryJson() : await exportDictionaryCsv(),
         format,
       )
-      close()
     } catch (error) {
       console.error('Failed to export dictionary:', error)
       toast.error(t('dictionary.exportFailed'))
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -256,7 +287,8 @@ function ExportMenu() {
         <button
           ref={trigger}
           type="button"
-          onClick={() => setOpen((value) => !value)}
+          aria-disabled={exporting}
+          onClick={() => !exporting && setOpen((value) => !value)}
           aria-label={t('dictionary.export')}
           aria-haspopup="menu"
           aria-expanded={open}
@@ -268,10 +300,15 @@ function ExportMenu() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={close} />
-          <div role="menu" className="surface-popover absolute right-0 top-10 z-40 min-w-36 p-1">
+          <div
+            role="menu"
+            onKeyDown={navigateDictionaryMenu}
+            className="surface-popover absolute right-0 top-10 z-40 min-w-36 p-1"
+          >
             <button
               type="button"
               role="menuitem"
+              autoFocus
               onClick={() => void exportAs('json')}
               className={item}
             >
@@ -305,11 +342,21 @@ export function DictionaryPage() {
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const [dialog, setDialog] = useState<Dialog>(null)
 
+  const refreshId = useRef(0)
   const refresh = useCallback(async () => {
-    const [words, rules] = await Promise.all([getDictionary(), getCorrectionRules()])
-    setDictionary(words)
-    setCorrectionRules(rules)
-  }, [setCorrectionRules, setDictionary])
+    const id = ++refreshId.current
+    const results = await Promise.allSettled([
+      getDictionary().then((words) => {
+        if (id === refreshId.current) setDictionary(words)
+      }),
+      getCorrectionRules().then((rules) => {
+        if (id === refreshId.current) setCorrectionRules(rules)
+      }),
+    ])
+    if (id === refreshId.current && results.some((result) => result.status === 'rejected')) {
+      toast.error(t('common.loadFailed'))
+    }
+  }, [setCorrectionRules, setDictionary, t])
 
   const query = search.trim().toLocaleLowerCase()
   const visibleWords = useMemo(() => {
@@ -325,10 +372,11 @@ export function DictionaryPage() {
     )
   }, [dictionary, query, tab])
 
-  const selectedIds = useMemo(() => {
-    const live = new Set(dictionary.map((entry) => entry.id))
-    return [...selected].filter((id) => live.has(id))
-  }, [dictionary, selected])
+  const liveIds = useMemo(() => new Set(dictionary.map((entry) => entry.id)), [dictionary])
+  const selectedIds = useMemo(
+    () => [...selected].filter((id) => liveIds.has(id)),
+    [liveIds, selected],
+  )
   const multiSelect = selectedIds.length > 0
   const allSelected =
     multiSelect && visibleWords.length > 0 && visibleWords.every((entry) => selected.has(entry.id))

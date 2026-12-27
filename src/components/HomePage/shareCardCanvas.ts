@@ -1,3 +1,4 @@
+import { graphemes } from '../../lib/textPreview'
 import type {
   MetricPart,
   ShareCardKind,
@@ -65,9 +66,15 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 
 function ellipsize(ctx: Ctx, text: string, maxWidth: number) {
   if (ctx.measureText(text).width <= maxWidth) return text
-  let end = text.length
-  while (end > 0 && ctx.measureText(`${text.slice(0, end)}…`).width > maxWidth) end -= 1
-  return `${text.slice(0, end)}…`
+  const parts = Array.from(graphemes(text))
+  let low = 0
+  let high = parts.length
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (ctx.measureText(`${parts.slice(0, mid).join('')}…`).width <= maxWidth) low = mid
+    else high = mid
+  }
+  return `${parts.slice(0, low).join('')}…`
 }
 
 function drawBackground(ctx: Ctx, width: number, height: number) {

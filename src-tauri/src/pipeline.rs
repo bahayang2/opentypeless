@@ -1643,7 +1643,7 @@ impl PipelineHandle {
         let result = match result {
             Ok(Some(text)) if !text.trim().is_empty() => {
                 use tauri_plugin_clipboard_manager::ClipboardExt;
-                match self.app_handle.clipboard().write_text(text.clone()) {
+                match self.app_handle.clipboard().write_text(output::single_line(&text)) {
                     Ok(()) => {
                         self.clear_retry_audio();
                         Ok(text)
@@ -1770,7 +1770,7 @@ impl PipelineHandle {
                 use tauri_plugin_clipboard_manager::ClipboardExt;
                 self.app_handle
                     .clipboard()
-                    .write_text(text.clone())
+                    .write_text(output::single_line(&text))
                     .map(|_| text)
                     .map_err(anyhow::Error::from)
             }

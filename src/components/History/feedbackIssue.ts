@@ -17,8 +17,13 @@ export interface FeedbackIssueInput {
 }
 
 function clip(text: string, limit: number) {
-  const chars = Array.from(text)
-  return chars.length <= limit ? text : `${chars.slice(0, limit).join('')}…`
+  if (text.length <= limit) return text
+  let end = 0
+  for (const char of text) {
+    if (limit-- === 0) return `${text.slice(0, end)}…`
+    end += char.length
+  }
+  return text
 }
 
 function quote(text: string) {
@@ -73,8 +78,9 @@ export function buildFeedbackIssueUrl(input: FeedbackIssueInput): string {
   const feedback = input.feedback.trim()
   const transcript =
     historyItemState(input.entry) === 'transcript' ? historyTranscript(input.entry) : null
-  let transcriptLimit = transcript === null ? 0 : Array.from(transcript).length
-  let feedbackLimit = Array.from(feedback).length
+  let transcriptLimit =
+    transcript === null ? 0 : Math.min(transcript.length, MAX_FEEDBACK_URL_LENGTH)
+  let feedbackLimit = Math.min(feedback.length, MAX_FEEDBACK_URL_LENGTH)
   for (;;) {
     const url = build(
       input,

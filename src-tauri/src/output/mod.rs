@@ -15,6 +15,16 @@ use crate::error::{AppError, UserError};
 use async_trait::async_trait;
 use serde::Serialize;
 
+// Preserve one scalar per input scalar so streamed progress and suffix recovery stay aligned.
+pub(crate) fn single_line(text: &str) -> String {
+    text.replace(
+        [
+            '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
+        ],
+        " ",
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum OutputMode {
     Keyboard,

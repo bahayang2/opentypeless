@@ -6,7 +6,7 @@ import { FOOTER_BUTTON } from '../shared/ConfirmDeleteDialog'
 import { Modal } from '../shared/Modal'
 import { Tooltip } from '../shared/Tooltip'
 import { toast } from '../toast-service'
-import { pickImportFile, termErrorKey, type ImportPick } from './dictionaryFiles'
+import { MAX_WORD_CHARS, pickImportFile, termErrorKey, type ImportPick } from './dictionaryFiles'
 
 export interface WordDraft {
   word: string
@@ -70,9 +70,11 @@ function ImportCsvButton({
 
 function WordFields({
   draft,
+  saving,
   onChange,
   onSubmit,
 }: {
+  saving: boolean
   draft: WordDraft
   onChange: (draft: WordDraft) => void
   onSubmit: () => void
@@ -88,6 +90,7 @@ function WordFields({
     <div className="flex flex-col gap-2 pb-6">
       <input
         data-autofocus
+        readOnly={saving}
         value={draft.word}
         onChange={(event) => onChange({ ...draft, word: event.target.value })}
         onKeyDown={submitOnEnter}
@@ -96,12 +99,13 @@ function WordFields({
         className="field-control"
       />
       <input
+        readOnly={saving}
         value={draft.pronunciation}
         onChange={(event) => onChange({ ...draft, pronunciation: event.target.value })}
         onKeyDown={submitOnEnter}
         placeholder={t('dictionary.pronunciationOptional')}
         aria-label={t('dictionary.pronunciation')}
-        maxLength={100}
+        aria-invalid={Array.from(draft.pronunciation.trim()).length > MAX_WORD_CHARS}
         className="field-control"
       />
     </div>
@@ -134,10 +138,16 @@ export function WordDialog({
       toast.error(t(errorKey))
       return
     }
+    const pronunciation = draft.pronunciation.trim()
+    const length = Array.from(pronunciation).length
+    if (length > MAX_WORD_CHARS) {
+      toast.error(`${t('dictionary.pronunciation')}: ${length} / ${MAX_WORD_CHARS}`)
+      return
+    }
     savingRef.current = true
     setSaving(true)
     try {
-      if (await onSave({ word, pronunciation: draft.pronunciation.trim() })) onClose()
+      if (await onSave({ word, pronunciation })) onClose()
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -150,7 +160,12 @@ export function WordDialog({
       onClose={onClose}
       dismissible={!saving}
     >
-      <WordFields draft={draft} onChange={setDraft} onSubmit={() => void submit()} />
+      <WordFields
+        saving={saving}
+        draft={draft}
+        onChange={setDraft}
+        onSubmit={() => void submit()}
+      />
       <div className="flex items-center justify-between gap-6">
         {mode === 'add' && onImportPicked ? (
           <ImportCsvButton disabled={saving} onPicked={onImportPicked} />

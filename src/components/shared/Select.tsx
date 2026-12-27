@@ -50,22 +50,18 @@ export function Select({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const listId = useId()
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  )
-  const selected = options.find((option) => option.value === value)
-  const highlightedIndex = options.findIndex(
-    (option) => highlight?.value === value && option.value === highlight.option && !option.disabled,
-  )
-  const currentEnabledIndex = options.findIndex(
-    (option) => option.value === value && !option.disabled,
-  )
-  const activeIndex =
-    highlightedIndex >= 0
+  const selectedIndex = options.findIndex((option) => option.value === value)
+  const selected = options[selectedIndex]
+  const highlightedIndex =
+    open && highlight?.value === value
+      ? options.findIndex((option) => option.value === highlight.option && !option.disabled)
+      : -1
+  const activeIndex = !open
+    ? -1
+    : highlightedIndex >= 0
       ? highlightedIndex
-      : currentEnabledIndex >= 0
-        ? currentEnabledIndex
+      : selected && !selected.disabled
+        ? selectedIndex
         : options.findIndex((option) => !option.disabled)
   const setActiveValue = (option: string | null) => setHighlight({ option, value })
   const visible = open && !disabled
@@ -97,8 +93,7 @@ export function Select({
 
   const openMenu = () => {
     if (disabled) return
-    place()
-    setActiveValue(options[selectedIndex]?.value ?? null)
+    setActiveValue(null)
     setOpen(true)
   }
 
@@ -110,11 +105,15 @@ export function Select({
   }
 
   useLayoutEffect(() => {
+    if (visible) place()
+  }, [visible, place])
+
+  useLayoutEffect(() => {
     if (!visible) return
     listRef.current
       ?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
       ?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, visible])
+  }, [activeIndex, visible, rect?.maxHeight])
 
   useEffect(() => {
     if (disabled) setOpen(false)
@@ -122,7 +121,8 @@ export function Select({
 
   useEffect(() => {
     if (!open) return
-    const onScrollOrResize = () => {
+    const onScrollOrResize = (event: Event) => {
+      if (event.target === listRef.current) return
       if (triggerRef.current && isAnchorClipped(triggerRef.current)) {
         close(false)
         return
@@ -153,6 +153,24 @@ export function Select({
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
         event.preventDefault()
         openMenu()
+      }
+      return
+    }
+    if (
+      event.key.length === 1 &&
+      event.key !== ' ' &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      const prefix = event.key.toLocaleLowerCase()
+      for (let offset = 1; offset <= options.length; offset++) {
+        const option = options[(activeIndex + offset) % options.length]
+        if (!option.disabled && option.label.toLocaleLowerCase().startsWith(prefix)) {
+          event.preventDefault()
+          setActiveValue(option.value)
+          break
+        }
       }
       return
     }

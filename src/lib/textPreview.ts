@@ -3,15 +3,24 @@ type SegmenterConstructor = new (
   options: { granularity: 'grapheme' },
 ) => { segment: (text: string) => Iterable<{ segment: string }> }
 
-export function textPreview(text: string, limit: number): string {
+let segmenter: InstanceType<SegmenterConstructor> | undefined
+
+export function* graphemes(text: string) {
   const Segmenter = (Intl as typeof Intl & { Segmenter?: SegmenterConstructor }).Segmenter
-  const segments = Segmenter
-    ? new Segmenter(undefined, { granularity: 'grapheme' }).segment(text)
-    : Array.from(text, (segment) => ({ segment }))
+  if (!Segmenter) {
+    yield* text
+    return
+  }
+  segmenter ??= new Segmenter(undefined, { granularity: 'grapheme' })
+  for (const item of segmenter.segment(text)) yield item.segment
+}
+
+export function textPreview(text: string, limit: number): string {
+  if (text.length <= limit) return text
   const preview: string[] = []
-  for (const item of segments) {
+  for (const item of graphemes(text)) {
     if (preview.length >= limit) return `${preview.join('')}…`
-    preview.push(item.segment)
+    preview.push(item)
   }
   return text
 }

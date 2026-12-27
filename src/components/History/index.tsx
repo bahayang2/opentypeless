@@ -1,3 +1,5 @@
+import { useCopyItem } from '../../hooks/useCopyItem'
+import { localDateKey } from '../../lib/localDateKey'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { openUrl } from '@tauri-apps/plugin-opener'
@@ -58,10 +60,6 @@ function entryMode(entry: HistoryEntry) {
   return entry.mode ?? 'dictate'
 }
 
-function localDateKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
 export function History() {
   useAutoSaveConfig()
   const [retryEntry, setRetryEntry] = useState<HistoryEntry | null>(null)
@@ -74,9 +72,10 @@ export function History() {
   const { t, i18n } = useTranslation()
   const [tab, setTab] = useState<HistoryTab>('all')
   const [search, setSearch] = useState('')
+  const searchTrigger = useRef<HTMLButtonElement>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [pageMenuOpen, setPageMenuOpen] = useState(false)
-  const [copiedId, setCopiedId] = useState<number | null>(null)
+  const { copiedId, copy: handleCopy } = useCopyItem<number>(1500)
   const [menuEntryId, setMenuEntryId] = useState<number | null>(null)
   const [correctionEntry, setCorrectionEntry] = useState<HistoryEntry | null>(null)
   const [confirmingClear, setConfirmingClear] = useState(false)
@@ -224,18 +223,6 @@ export function History() {
     })
   }, [history, pageEntries, search, tab])
 
-  const handleCopy = (id: number, text: string) => {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopiedId(id)
-        setTimeout(() => setCopiedId(null), 1500)
-      })
-      .catch(() => {
-        toast.error(t('history.failedToCopy'))
-      })
-  }
-
   const handleClear = async () => {
     try {
       await clearHistory()
@@ -374,18 +361,23 @@ export function History() {
   }
 
   const grouped = useMemo(() => {
-    const today = localDateKey(new Date())
-    const yesterday = localDateKey(new Date(Date.now() - 86_400_000))
+    const now = new Date()
+    const today = localDateKey(now)
+    now.setDate(now.getDate() - 1)
+    const yesterday = localDateKey(now)
     const dateFormat = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' })
     const map = new Map<string, HistoryEntry[]>()
     for (const entry of filtered) {
-      const date = entry.created_at.slice(0, 10)
+      const timestamp = new Date(entry.created_at)
+      const date = localDateKey(timestamp)
       const label =
         date === today
           ? t('history.today')
           : date === yesterday
             ? t('history.yesterday')
-            : dateFormat.format(new Date(`${date}T00:00:00`))
+            : Number.isNaN(timestamp.getTime())
+              ? '--'
+              : dateFormat.format(timestamp)
       if (!map.has(label)) map.set(label, [])
       map.get(label)!.push(entry)
     }
@@ -412,7 +404,12 @@ export function History() {
             <button
               type="button"
               aria-label={t('history.search')}
-              onClick={() => setSearchOpen((open) => !open)}
+              ref={searchTrigger}
+              aria-expanded={searchOpen}
+              onClick={() => {
+                if (searchOpen) setSearch('')
+                setSearchOpen(!searchOpen)
+              }}
               className="btn-ghost grid h-9 w-9 cursor-pointer place-items-center"
             >
               <Search size={17} />
@@ -529,6 +526,14 @@ export function History() {
         {searchOpen && (
           <input
             autoFocus
+            aria-label={t('history.search')}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+              event.stopPropagation()
+              setSearch('')
+              setSearchOpen(false)
+              searchTrigger.current?.focus()
+            }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('history.searchPlaceholder')}
@@ -566,6 +571,7 @@ export function History() {
             <h3 className="mb-2 text-[13px] text-text-tertiary">{label}</h3>
             <div className="overflow-hidden rounded-[16px] border border-border-thin">
               {entries.map((entry, index) => {
+                const timestamp = Date.parse(entry.created_at)
                 const isAsk = entryMode(entry) === 'ask'
                 const state = historyItemState(entry)
                 const hasTranscript = state === 'transcript'
@@ -582,7 +588,7 @@ export function History() {
                     }`}
                   >
                     <span className="w-[72px] shrink-0 pt-px text-[12px] leading-5 tabular-nums text-text-tertiary">
-                      {timeFormat.format(new Date(entry.created_at))}
+                      {Number.isNaN(timestamp) ? '--' : timeFormat.format(timestamp)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <HistoryItemText entry={entry} />

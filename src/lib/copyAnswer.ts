@@ -1,12 +1,12 @@
-import { renderedAnswerText } from './renderedAnswerText'
+import { singleLine } from './singleLine'
+import { answerClipboardFormats } from './renderedAnswerText'
 
 export async function copyAnswer(text: string, rendered?: HTMLElement | null): Promise<void> {
   if (rendered && typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
     try {
       const clean = rendered.cloneNode(true) as HTMLElement
       clean.querySelectorAll('[data-citation-group="true"]').forEach((node) => node.remove())
-      const html = clean.innerHTML
-      const plain = renderedAnswerText(clean)
+      const { plain, html } = answerClipboardFormats(clean)
       await navigator.clipboard.write([
         new ClipboardItem({
           'text/html': new Blob([html], { type: 'text/html' }),
@@ -15,9 +15,8 @@ export async function copyAnswer(text: string, rendered?: HTMLElement | null): P
       ])
       return
     } catch {
-      await navigator.clipboard.writeText(text)
-      return
+      // Fall back to single-line Markdown when rich copying is unavailable.
     }
   }
-  await navigator.clipboard.writeText(text)
+  await navigator.clipboard.writeText(singleLine(text))
 }
